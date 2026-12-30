@@ -33,6 +33,7 @@ export function HazardMapPage({
   const [category, setCategory] = useState<HazardCategory>('Pothole');
   const [severity, setSeverity] = useState<HazardSeverity>('Moderate');
   const [note, setNote] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formStatus, setFormStatus] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -54,29 +55,35 @@ export function HazardMapPage({
       return;
     }
 
-    const newHazard: HazardReport = {
-      id: `session-${Date.now()}`,
-      location: location.trim(),
-      category,
-      severity,
-      note: note.trim() || 'No additional notes provided.',
-      reportedAt: 'Just now',
-      confirmations: 1,
-      isDemo: false,
-      coords: {
-        x: Math.floor(20 + Math.random() * 60),
-        y: Math.floor(20 + Math.random() * 60),
-      },
-    };
+    setIsSubmitting(true);
+    setFormStatus(null);
 
-    onAddHazard(newHazard);
-    setSelectedId(newHazard.id);
-    setLocation('');
-    setNote('');
-    setFormStatus({
-      type: 'success',
-      text: 'Hazard report added to this session. (Note: Live database is not connected yet.)',
-    });
+    setTimeout(() => {
+      const newHazard: HazardReport = {
+        id: `session-${Date.now()}`,
+        location: location.trim(),
+        category,
+        severity,
+        note: note.trim() || 'No additional notes provided.',
+        reportedAt: 'Just now',
+        confirmations: 1,
+        isDemo: false,
+        coords: {
+          x: Math.floor(20 + Math.random() * 60),
+          y: Math.floor(20 + Math.random() * 60),
+        },
+      };
+
+      onAddHazard(newHazard);
+      setSelectedId(newHazard.id);
+      setLocation('');
+      setNote('');
+      setIsSubmitting(false);
+      setFormStatus({
+        type: 'success',
+        text: 'Hazard report added to this session. (Demo Mode: Live database is not connected.)',
+      });
+    }, 350);
   };
 
   return (
@@ -202,44 +209,59 @@ export function HazardMapPage({
             </div>
           </div>
 
-          {selectedHazard && (
-            <div className="card">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: '0.75rem',
-                  marginBottom: '0.5rem',
-                }}
-              >
-                <h2 style={{ fontSize: '1.15rem', margin: 0 }}>{selectedHazard.location}</h2>
-                <span
-                  className={`badge ${
-                    selectedHazard.severity === 'High'
-                      ? 'badge-high'
-                      : selectedHazard.severity === 'Moderate'
-                      ? 'badge-moderate'
-                      : 'badge-low'
-                  }`}
-                >
-                  {selectedHazard.severity}
-                </span>
-              </div>
-              <p style={{ margin: '0 0 0.75rem', color: 'var(--text-secondary)' }}>
-                <strong>{selectedHazard.category}</strong> • Reported {selectedHazard.reportedAt}{' '}
-                {selectedHazard.isDemo && <span className="badge badge-demo">Demo</span>}
+          {filtered.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
+              <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)' }}>
+                No hazards found for <strong>{filter}</strong> in this demo session.
               </p>
-              <p style={{ margin: '0 0 1rem' }}>{selectedHazard.note}</p>
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => onConfirmHazard(selectedHazard.id)}
+                onClick={() => setFilter('All')}
               >
-                <ThumbsUp size={16} aria-hidden="true" />
-                Still Present ({selectedHazard.confirmations})
+                Show All Hazards
               </button>
             </div>
+          ) : (
+            selectedHazard && (
+              <div className="card">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '0.75rem',
+                    marginBottom: '0.5rem',
+                  }}
+                >
+                  <h2 style={{ fontSize: '1.15rem', margin: 0 }}>{selectedHazard.location}</h2>
+                  <span
+                    className={`badge ${
+                      selectedHazard.severity === 'High'
+                        ? 'badge-high'
+                        : selectedHazard.severity === 'Moderate'
+                        ? 'badge-moderate'
+                        : 'badge-low'
+                    }`}
+                  >
+                    {selectedHazard.severity}
+                  </span>
+                </div>
+                <p style={{ margin: '0 0 0.75rem', color: 'var(--text-secondary)' }}>
+                  <strong>{selectedHazard.category}</strong> • Reported {selectedHazard.reportedAt}{' '}
+                  {selectedHazard.isDemo && <span className="badge badge-demo">Demo</span>}
+                </p>
+                <p style={{ margin: '0 0 1rem' }}>{selectedHazard.note}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onConfirmHazard(selectedHazard.id)}
+                >
+                  <ThumbsUp size={16} aria-hidden="true" />
+                  Still Present ({selectedHazard.confirmations})
+                </button>
+              </div>
+            )
           )}
         </div>
 
@@ -328,8 +350,13 @@ export function HazardMapPage({
               />
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Submit Hazard Report
+            <button
+              type="submit"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Submitting...' : 'Submit Hazard Report'}
             </button>
           </form>
         </div>
