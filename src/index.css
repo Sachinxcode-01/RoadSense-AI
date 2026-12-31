@@ -111,6 +111,83 @@ a:hover {
   background-color: var(--bg-muted);
 }
 
+.btn-confirmed {
+  background-color: var(--green-bg);
+  color: var(--green-safe);
+  border-color: #86efac;
+}
+
+.btn-confirmed:hover {
+  background-color: #bbf7d0;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.map-hint {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  width: fit-content;
+  max-width: calc(100% - 1.5rem);
+  background: rgba(255, 255, 255, 0.94);
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.hazard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hazard-list-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hazard-list-item:hover {
+  background-color: var(--bg-muted);
+}
+
+.hazard-list-item.active {
+  border-color: var(--brand-primary);
+  background-color: #eff6ff;
+}
+
+.field-error {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--crimson-severe);
+}
+
+.form-input[aria-invalid='true'],
+.form-textarea[aria-invalid='true'] {
+  border-color: var(--crimson-severe);
+}
+
 .card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu, ShieldAlert, X } from 'lucide-react';
 
 export type PageId = 'home' | 'map' | 'how-it-works' | 'safety' | 'about' | 'privacy';
@@ -18,6 +18,19 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
 
 export function Navbar({ currentPage, onNavigate }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        menuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
 
   const handleNav = (page: PageId) => {
     onNavigate(page);
@@ -40,6 +53,7 @@ export function Navbar({ currentPage, onNavigate }: NavbarProps) {
         </a>
 
         <button
+          ref={menuBtnRef}
           type="button"
           className="mobile-menu-btn"
           aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
