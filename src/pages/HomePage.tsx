@@ -91,7 +91,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
 
           <div className="card">
-            <AlertTriangle size={24} color="#D97706" aria-hidden="true" />
+            <AlertTriangle size={24} color="#d37408ff" aria-hidden="true" />
             <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>
               Report in Seconds
             </h2>
