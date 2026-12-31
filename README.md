@@ -1,3 +1,5 @@
+![RoadSense-AI Banner](assets/banner.jpg)
+
 # RoadSense-AI
 
 Pre-trip road hazard reporting and safety map built with React, TypeScript, Vite, and Leaflet/OpenStreetMap, paired with an optional FastAPI backend.
