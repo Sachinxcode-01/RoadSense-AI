@@ -1,3 +1,5 @@
+import seattleHazardsData from './seattleHazards.json';
+
 export type HazardCategory = 'Pothole' | 'Flooding' | 'Obstruction' | 'Poor Lighting';
 export type HazardSeverity = 'Low' | 'Moderate' | 'High';
 export type HazardStatus = 'Active' | 'Resolved';
@@ -18,7 +20,15 @@ export interface HazardReport {
   isDemo: boolean;
   coords: LatLng;
   status?: HazardStatus;
+  source?: string;
+  referenceId?: string;
 }
+
+export const SEATTLE_311_PORTAL_URL =
+  'https://data.seattle.gov/City-Administration/Customer-Service-Requests/5ngg-rpne';
+
+export const REAL_SEATTLE_HAZARDS: HazardReport[] =
+  seattleHazardsData as HazardReport[];
 
 export const DEFAULT_MAP_CENTER: LatLng = { lat: 47.6062, lng: -122.3321 };
 

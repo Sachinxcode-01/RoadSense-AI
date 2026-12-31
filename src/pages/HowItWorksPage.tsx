@@ -134,10 +134,11 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
               Storage &amp; roadmap transparency
             </h2>
             <p>
-              Standalone Demo Mode stores reports locally in <code>localStorage</code>.
-              Connecting the FastAPI v0.3 backend via <code>VITE_API_URL</code> enables
-              shared SQLite persistence, server-side filters, <code>/api/stats</code>,
-              status updates, and CSV exports.
+              Standalone mode ships with a real City of Seattle Open Data (311) snapshot
+              stored locally in <code>localStorage</code>. Connecting the FastAPI v0.4
+              backend via <code>VITE_API_URL</code> enables shared SQLite persistence,
+              live <code>/api/hazards/sync</code> refreshes, server-side filters,{' '}
+              <code>/api/stats</code>, status updates, and CSV exports.
             </p>
             <p>
               Photo-based detection (YOLO/OpenCV), a PostgreSQL/PostGIS runtime adapter,

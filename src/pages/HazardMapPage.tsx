@@ -7,6 +7,7 @@ import {
   ExternalLink,
   LocateFixed,
   MapPin,
+  RefreshCw,
   Search,
   ThumbsUp,
   Trash2,
@@ -21,7 +22,9 @@ import {
   HazardSeverity,
   HazardStatus,
   LatLng,
+  SEATTLE_311_PORTAL_URL,
 } from '../data/demoHazards';
+import { SyncHazardsResult } from '../lib/api';
 import {
   HAZARD_CATEGORIES,
   HAZARD_SEVERITIES,
@@ -52,10 +55,12 @@ interface HazardMapPageProps {
   onConfirmHazard: (id: string) => Promise<void>;
   onToggleStatus: (id: string, nextStatus: HazardStatus) => Promise<void>;
   onDeleteHazard: (id: string) => Promise<void>;
+  onSyncLive: () => Promise<SyncHazardsResult>;
 }
 
 const CATEGORIES: ('All' | HazardCategory)[] = ['All', ...HAZARD_CATEGORIES];
 const SEVERITIES: ('All' | HazardSeverity)[] = ['All', ...HAZARD_SEVERITIES];
+const STATUSES: ('All' | HazardStatus)[] = ['All', 'Active', 'Resolved'];
 const NOTE_MAX = 1000;
 
 export function HazardMapPage({
@@ -70,9 +75,11 @@ export function HazardMapPage({
   onConfirmHazard,
   onToggleStatus,
   onDeleteHazard,
+  onSyncLive,
 }: HazardMapPageProps) {
   const [categoryFilter, setCategoryFilter] = useState<'All' | HazardCategory>('All');
   const [severityFilter, setSeverityFilter] = useState<'All' | HazardSeverity>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | HazardStatus>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [selectedId, setSelectedId] = useState<string>(
@@ -81,6 +88,7 @@ export function HazardMapPage({
   const [draftCoords, setDraftCoords] = useState<LatLng | null>(null);
   const [focusCoords, setFocusCoords] = useState<LatLng | null>(null);
   const [isLocating, setIsLocating] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -114,9 +122,10 @@ export function HazardMapPage({
         categoryFilter,
         severityFilter,
         sortBy,
-        searchQuery
+        searchQuery,
+        statusFilter
       ),
-    [hazards, categoryFilter, severityFilter, sortBy, searchQuery]
+    [hazards, categoryFilter, severityFilter, sortBy, searchQuery, statusFilter]
   );
 
   const summary = useMemo(() => summarizeHazards(filtered), [filtered]);
@@ -129,7 +138,10 @@ export function HazardMapPage({
     : false;
 
   const hasActiveFilters =
-    categoryFilter !== 'All' || severityFilter !== 'All' || searchQuery.trim().length > 0;
+    categoryFilter !== 'All' ||
+    severityFilter !== 'All' ||
+    statusFilter !== 'All' ||
+    searchQuery.trim().length > 0;
 
   const handleSelectHazard = (id: string) => {
     setSelectedId(id);
@@ -143,7 +155,23 @@ export function HazardMapPage({
   const handleResetFilters = () => {
     setCategoryFilter('All');
     setSeverityFilter('All');
+    setStatusFilter('All');
     setSearchQuery('');
+  };
+
+  const handleSyncClick = async () => {
+    setIsSyncing(true);
+    try {
+      const result = await onSyncLive();
+      onNotify(
+        'success',
+        `Synced ${result.synced} Seattle 311 reports (${result.inserted} new, ${result.updated} refreshed).`
+      );
+    } catch {
+      onNotify('error', 'Could not reach Seattle Open Data right now. Try again shortly.');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const handleUseMyLocation = () => {
@@ -264,6 +292,7 @@ export function HazardMapPage({
 
       setCategoryFilter('All');
       setSeverityFilter('All');
+      setStatusFilter('All');
       setSearchQuery('');
       setSelectedId(created.id);
       setFocusCoords({ ...created.coords });
@@ -274,7 +303,7 @@ export function HazardMapPage({
         'success',
         apiMode
           ? 'Report saved to the shared backend.'
-          : 'Report saved locally in this browser (Demo Mode).'
+          : 'Report saved locally in this browser.'
       );
     } catch {
       onNotify('error', 'Failed to submit report. Please try again.');
@@ -291,19 +320,35 @@ export function HazardMapPage({
           <p className="map-header-sub tabular-nums">
             {isLoading
               ? 'Loading reports...'
-              : `Showing ${filtered.length} of ${hazards.length} report${hazards.length === 1 ? '' : 's'} · ${apiMode ? 'Connected API' : 'Demo Data Mode'}`}
+              : `Showing ${filtered.length} of ${hazards.length} report${hazards.length === 1 ? '' : 's'} · ${apiMode ? 'Connected API + Seattle 311' : 'Seattle 311 Snapshot'}`}
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={handleExportCsv}
-          disabled={filtered.length === 0}
-        >
-          <Download size={15} aria-hidden="true" />
-          Export CSV
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void handleSyncClick()}
+            disabled={isSyncing}
+          >
+            <RefreshCw
+              size={15}
+              aria-hidden="true"
+              className={isSyncing ? 'rs-spin' : undefined}
+            />
+            {isSyncing ? 'Syncing...' : 'Sync live 311'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleExportCsv}
+            disabled={filtered.length === 0}
+          >
+            <Download size={15} aria-hidden="true" />
+            Export CSV
+          </button>
+        </div>
       </div>
 
       {apiError && (
@@ -381,20 +426,39 @@ export function HazardMapPage({
         </div>
 
         <div className="toolbar-row">
-          <div className="filter-row" role="group" aria-label="Filter hazards by severity">
-            <span className="filter-label">Severity</span>
-            {SEVERITIES.map((sev) => (
-              <button
-                key={sev}
-                type="button"
-                aria-pressed={severityFilter === sev}
-                className={`pill-btn ${severityFilter === sev ? 'active' : ''}`}
-                style={{ minHeight: 32, padding: '0.2rem 0.7rem', fontSize: '0.8rem' }}
-                onClick={() => setSeverityFilter(sev)}
-              >
-                {sev}
-              </button>
-            ))}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+            <div className="filter-row" role="group" aria-label="Filter hazards by severity">
+              <span className="filter-label">Severity</span>
+              {SEVERITIES.map((sev) => (
+                <button
+                  key={sev}
+                  type="button"
+                  aria-pressed={severityFilter === sev}
+                  className={`pill-btn ${severityFilter === sev ? 'active' : ''}`}
+                  style={{ minHeight: 32, padding: '0.2rem 0.7rem', fontSize: '0.8rem' }}
+                  onClick={() => setSeverityFilter(sev)}
+                >
+                  {sev}
+                </button>
+              ))}
+            </div>
+
+            <div className="filter-row" role="group" aria-label="Filter hazards by status">
+              <span className="filter-label">Status</span>
+              {STATUSES.map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  aria-pressed={statusFilter === st}
+                  className={`pill-btn ${statusFilter === st ? 'active' : ''}`}
+                  style={{ minHeight: 32, padding: '0.2rem 0.7rem', fontSize: '0.8rem' }}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+
             {hasActiveFilters && (
               <button
                 type="button"
@@ -496,6 +560,17 @@ export function HazardMapPage({
                       {selectedHazard.coords.lng.toFixed(4)}
                     </span>
                     {selectedHazard.isDemo && <span className="badge badge-demo">Demo</span>}
+                    {selectedHazard.source === 'seattle-311' && (
+                      <a
+                        href={SEATTLE_311_PORTAL_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="badge badge-low"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        Seattle 311{selectedHazard.referenceId ? ` #${selectedHazard.referenceId}` : ''}
+                      </a>
+                    )}
                   </div>
 
                   <p className="selected-note">{selectedHazard.note}</p>
@@ -562,6 +637,7 @@ export function HazardMapPage({
                     </a>
 
                     {!selectedHazard.isDemo &&
+                      selectedHazard.source !== 'seattle-311' &&
                       (confirmDeleteId === selectedHazard.id ? (
                         <>
                           <button
@@ -624,8 +700,13 @@ export function HazardMapPage({
                             </span>
                           </span>
                         </span>
-                        <span className={`badge ${getSeverityBadgeClass(h.severity)}`}>
-                          {h.severity}
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                          {h.status === 'Resolved' && (
+                            <span className="badge badge-resolved">Resolved</span>
+                          )}
+                          <span className={`badge ${getSeverityBadgeClass(h.severity)}`}>
+                            {h.severity}
+                          </span>
                         </span>
                       </button>
                     </li>
@@ -777,6 +858,27 @@ export function HazardMapPage({
               {isSubmitting ? 'Submitting...' : 'Submit Report'}
             </button>
           </form>
+
+          <p
+            style={{
+              marginTop: '1rem',
+              marginBottom: 0,
+              fontSize: '0.78rem',
+              color: 'var(--text-muted)',
+              lineHeight: 1.5,
+            }}
+          >
+            Civic reports sourced from{' '}
+            <a
+              href={SEATTLE_311_PORTAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'var(--brand)', textDecoration: 'underline' }}
+            >
+              City of Seattle Open Data (Find It, Fix It 311)
+            </a>
+            . Severity is estimated from category, status, and report age.
+          </p>
         </aside>
       </div>
     </div>

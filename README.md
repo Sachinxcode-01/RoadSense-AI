@@ -8,16 +8,19 @@ Pre-trip road hazard reporting and safety map built with React, TypeScript, Vite
 
 ## What's Implemented
 
+- **Real Civic Open Data (`src/data/seattleHazards.json` + live sync):**
+  - Preloaded with **40 real road hazard reports** sourced from the official **City of Seattle Open Data — Find It, Fix It Customer Service Requests** API (`5ngg-rpne`), balanced across `Pothole`, `Flooding` (clogged storm drains), `Obstruction` (overgrown vegetation / snow & ice / damaged sidewalks), and `Poor Lighting` (streetlight maintenance).
+  - One-click **Sync live 311** refreshes directly from `data.seattle.gov` (CORS-enabled) in standalone browser mode or via `POST /api/hazards/sync` in Connected API mode, collapsing duplicate tickets at the same location into confirmation counts.
 - **Frontend (`src/`):**
   - Interactive **Leaflet + OpenStreetMap** map with severity-colored pins, click-to-place reporting, and optional parked-mode geolocation ("Use my location").
-  - Category & severity filtering, sorting (`Newest`, `Most confirmed`, `Highest severity`), synchronized list/map selection, and empty-state reset.
-  - Confirmation toggle (prevents duplicate votes), relative timestamps, delete action for user-submitted reports, hash routing (`#home`, `#map`, etc.), and `localStorage` fallback persistence (`roadsense.hazards.v2`).
+  - Category, severity, **status (`Active`/`Resolved`)**, and search filtering, sorting (`Newest`, `Most confirmed`, `Highest severity`), synchronized list/map selection, formula-safe CSV export (including `Status`, `Source`, and `Reference ID`), and empty-state reset.
+  - Confirmation toggle (prevents duplicate votes), relative timestamps, delete action for user-submitted reports, hash routing (`#home`, `#map`, etc.), and `localStorage` fallback persistence (`roadsense.hazards.v3`).
   - Accessible forms with `aria-invalid`/`aria-describedby` errors, `aria-pressed` filter/pin states, skip link, and `Escape` handling for the mobile menu.
 - **Testing & CI:**
   - Vitest unit tests in [`src/lib/hazards.test.ts`](src/lib/hazards.test.ts).
-  - GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) running `npm ci`, `npm test`, and `npm run build`.
+  - GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) running frontend (`npm ci`, `npm test`, `npm run build`) and backend (`unittest`) checks.
 - **Optional Backend (`backend/`):**
-  - FastAPI service ([`backend/app/main.py`](backend/app/main.py)) with SQLite local storage by default (`ROADSENSE_DB_PATH`) and endpoints for health, hazard CRUD, confirmation toggle, and contact feedback.
+  - FastAPI v0.4 service ([`backend/app/main.py`](backend/app/main.py)) with SQLite local storage by default (`ROADSENSE_DB_PATH`), idempotent migrations (`status`, `source`, `reference_id`), live Seattle 311 sync ([`backend/app/seattle_open_data.py`](backend/app/seattle_open_data.py)), and endpoints for health, stats, hazard CRUD, CSV export, confirmation toggle, and contact feedback.
   - Reference PostgreSQL + PostGIS schema in [`backend/schema.sql`](backend/schema.sql).
 
 ## Planned (Not Yet Implemented)
@@ -59,13 +62,18 @@ Then copy `.env.example` to `.env.local` in the repo root and uncomment:
 VITE_API_URL=http://localhost:8000
 ```
 
-Restart `npm run dev`. When `VITE_API_URL` is unset, the app runs purely in browser Demo Mode (`localStorage`). If the API is unreachable, it falls back to demo data with a visible warning banner.
+Restart `npm run dev`. When `VITE_API_URL` is unset, the app runs purely in browser standalone mode (`localStorage`) seeded with the real Seattle 311 snapshot and direct live sync. If the API is unreachable, it falls back to the real snapshot with a visible warning banner.
 
 ### API Endpoints
 
 - `GET /api/health`
-- `GET /api/hazards`
+- `GET /api/stats`
+- `GET /api/hazards` (supports `category`, `severity`, `status`, `search`, `sort`)
+- `GET /api/hazards/{id}`
+- `GET /api/hazards/export` (formula-safe CSV matching active filters)
 - `POST /api/hazards`
+- `POST /api/hazards/sync` (pulls live Seattle 311 road hazard reports)
+- `PATCH /api/hazards/{id}`
 - `POST /api/hazards/{id}/confirm` (`{ "action": "confirm" | "unconfirm" }`)
 - `DELETE /api/hazards/{id}`
 - `POST /api/contact`

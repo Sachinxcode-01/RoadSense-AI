@@ -1,13 +1,16 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 try:
     from fastapi.testclient import TestClient
     from backend.app.main import app
+    from backend.app.seattle_open_data import normalize_seattle_record
 except ImportError:
     TestClient = None  # type: ignore[assignment]
     app = None
+    normalize_seattle_record = None  # type: ignore[assignment]
 
 
 @unittest.skipIf(TestClient is None, "fastapi/httpx not installed")
@@ -26,7 +29,7 @@ class RoadSenseApiTests(unittest.TestCase):
     def test_health_and_crud_lifecycle(self) -> None:
         health = self.client.get("/api/health").json()
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "0.3.0")
+        self.assertEqual(health["version"], "0.4.0")
 
         initial = self.client.get("/api/hazards")
         self.assertEqual(initial.status_code, 200)
@@ -113,6 +116,54 @@ class RoadSenseApiTests(unittest.TestCase):
 
         stats = self.client.get("/api/stats").json()
         self.assertEqual(stats["contactMessagesCount"], 1)
+
+    def test_seattle_normalization_and_sync_endpoint(self) -> None:
+        normalized = normalize_seattle_record(
+            {
+                "servicerequestnumber": "26-99999999",
+                "webintakeservicerequests": "Pothole",
+                "departmentname": "SDOT",
+                "createddate": "2026-12-30T10:00:00.000",
+                "methodreceivedname": "Find It Fix It Apps",
+                "servicerequeststatusname": "Open",
+                "location": "1135 NW 46TH ST, SEATTLE, WA 98107",
+                "latitude": "47.66204",
+                "longitude": "-122.37291",
+                "community_reporting_area": "BALLARD",
+            },
+            "Pothole",
+        )
+        self.assertIsNotNone(normalized)
+        assert normalized is not None
+        self.assertEqual(normalized["location"], "1135 NW 46th St")
+        self.assertEqual(normalized["source"], "seattle-311")
+        self.assertEqual(normalized["status"], "Active")
+
+        bad_coords = normalize_seattle_record(
+            {
+                "servicerequestnumber": "26-00000001",
+                "location": "Nowhere St",
+                "latitude": "0",
+                "longitude": "0",
+            },
+            "Pothole",
+        )
+        self.assertIsNone(bad_coords)
+
+        with patch("backend.app.main.fetch_seattle_hazards", return_value=[normalized]):
+            first = self.client.post("/api/hazards/sync?limit=4")
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.json()["inserted"], 1)
+            self.assertEqual(first.json()["updated"], 0)
+
+            second = self.client.post("/api/hazards/sync?limit=4")
+            self.assertEqual(second.status_code, 200)
+            self.assertEqual(second.json()["inserted"], 0)
+            self.assertEqual(second.json()["updated"], 1)
+
+        fetched = self.client.get("/api/hazards/seattle-26-99999999")
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["referenceId"], "26-99999999")
 
 
 if __name__ == "__main__":

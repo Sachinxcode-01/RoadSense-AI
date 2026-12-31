@@ -1,0 +1,682 @@
+[
+  {
+    "id": "seattle-26-00383820",
+    "location": "1534 NW Woodbine Way",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383820 \u00b7 Status: Reported | Area: North Beach/Blue Ridge | Dept: SCL-Seattle City Light | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T22:08:30+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.70792,
+      "lng": -122.37885
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383820"
+  },
+  {
+    "id": "seattle-26-00383821",
+    "location": "1135 NW 46th St",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383821 \u00b7 Status: Reported | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T22:05:02+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.66204,
+      "lng": -122.37291
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383821"
+  },
+  {
+    "id": "seattle-26-00383819",
+    "location": "411 Bellevue Ave E",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383819 \u00b7 Status: Reported | Area: Capitol Hill | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T21:56:27+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.62231,
+      "lng": -122.32708
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383819"
+  },
+  {
+    "id": "seattle-26-00383809",
+    "location": "6056 California Ave SW",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383809 \u00b7 Status: Reported | Area: Fauntleroy/Seaview | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T21:16:27+00:00",
+    "confirmations": 3,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.54699,
+      "lng": -122.38693
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383809"
+  },
+  {
+    "id": "seattle-26-00383791",
+    "location": "2300 Arboretum Dr E",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383791 \u00b7 Status: Reported | Area: Montlake/Portage Bay | Dept: SCL-Seattle City Light | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T20:08:21+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.63992,
+      "lng": -122.29447
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383791"
+  },
+  {
+    "id": "seattle-26-00383790",
+    "location": "2702 Westlake Ave N",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383790 \u00b7 Status: Reported | Area: Queen Anne | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T20:00:20+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.64421,
+      "lng": -122.34518
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383790"
+  },
+  {
+    "id": "seattle-26-00383788",
+    "location": "3836 36th Ave W",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383788 \u00b7 Status: Reported | Area: Magnolia | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T19:58:20+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.65515,
+      "lng": -122.40331
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383788"
+  },
+  {
+    "id": "seattle-26-00383778",
+    "location": "10515 Fremont Ave N",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383778 \u00b7 Status: Reported | Area: North Beach/Blue Ridge | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T19:46:21+00:00",
+    "confirmations": 4,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.70571,
+      "lng": -122.35037
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383778"
+  },
+  {
+    "id": "seattle-26-00383769",
+    "location": "9610 39th Ave SW",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383769 \u00b7 Status: Open | Area: Fauntleroy/Seaview | Dept: FAS-Finance and Administrative Services | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T19:20:19+00:00",
+    "confirmations": 2,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.51717,
+      "lng": -122.38191
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383769"
+  },
+  {
+    "id": "seattle-26-00383765",
+    "location": "13111 Shorewood Dr SW, Burien, WA",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383765 \u00b7 Status: Reported | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T19:08:20+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.48524,
+      "lng": -122.35696
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383765"
+  },
+  {
+    "id": "seattle-26-00383757",
+    "location": "6058 15th Ave NE",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383757 \u00b7 Status: Reported | Area: University District | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T18:48:17+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.67266,
+      "lng": -122.31179
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383757"
+  },
+  {
+    "id": "seattle-26-00383746",
+    "location": "8415 8th Ave NW",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383746 \u00b7 Status: Open | Area: Whittier Heights | Dept: FAS-Finance and Administrative Services | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T18:00:15+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.6904,
+      "lng": -122.36628
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383746"
+  },
+  {
+    "id": "seattle-26-00383742",
+    "location": "4421 28th Ave S",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383742 \u00b7 Status: Reported | Area: North Beacon Hill/Jefferson Park | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T17:48:14+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.56211,
+      "lng": -122.29745
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383742"
+  },
+  {
+    "id": "seattle-26-00383739",
+    "location": "1662 E Olive Way",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383739 \u00b7 Status: Open | Area: Capitol Hill | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T17:42:16+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.62003,
+      "lng": -122.32339
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383739"
+  },
+  {
+    "id": "seattle-26-00383674",
+    "location": "3830 36th Ave W",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383674 \u00b7 Status: Reported | Area: Magnolia | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T16:48:13+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.65502,
+      "lng": -122.40329
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383674"
+  },
+  {
+    "id": "seattle-26-00383651",
+    "location": "2325 E Thomas St",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383651 \u00b7 Status: Open | Area: Central Area/Squire Park | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T16:24:11+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.62121,
+      "lng": -122.30142
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383651"
+  },
+  {
+    "id": "seattle-26-00383641",
+    "location": "1102 31st Ave S",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Damaged Sidewalk) \u00b7 SR #26-00383641 \u00b7 Status: Reported | Area: Madrona/Leschi | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T16:14:53+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.59332,
+      "lng": -122.29248
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383641"
+  },
+  {
+    "id": "seattle-26-00383619",
+    "location": "149 NW 144th St",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383619 \u00b7 Status: Reported | Area: Broadview/Bitter Lake | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T15:44:09+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.73291,
+      "lng": -122.36053
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383619"
+  },
+  {
+    "id": "seattle-26-00383582",
+    "location": "102 NE 45th St",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383582 \u00b7 Status: Reported | Area: Wallingford | Dept: SDOT-Seattle Department of Transportation | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T15:22:10+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.66149,
+      "lng": -122.32808
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383582"
+  },
+  {
+    "id": "seattle-26-00383577",
+    "location": "10697 8th Ave NE",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383577 \u00b7 Status: Reported | Area: Northgate/Maple Leaf | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T15:16:11+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.70625,
+      "lng": -122.3206
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383577"
+  },
+  {
+    "id": "seattle-26-00383570",
+    "location": "S Jackson St & 8th Ave S",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383570 \u00b7 Status: Reported | Area: Pioneer Square/International District | Dept: SCL-Seattle City Light | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T15:14:10+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.59919,
+      "lng": -122.32244
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383570"
+  },
+  {
+    "id": "seattle-26-00383557",
+    "location": "10734 5th Ave NE",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383557 \u00b7 Status: Open | Area: Northgate/Maple Leaf | Dept: FAS-Finance and Administrative Services | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T15:06:08+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.70774,
+      "lng": -122.32296
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383557"
+  },
+  {
+    "id": "seattle-26-00383532",
+    "location": "1724 S Hanford St",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Damaged Sidewalk) \u00b7 SR #26-00383532 \u00b7 Status: Reported | Area: North Beacon Hill/Jefferson Park | Dept: SDOT-Seattle Department of Transportation | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T14:50:11+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.57532,
+      "lng": -122.30957
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383532"
+  },
+  {
+    "id": "seattle-26-00383494",
+    "location": "6577 Sylvan Way SW",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383494 \u00b7 Status: Open | Area: High Point | Dept: FAS-Finance and Administrative Services | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T14:18:11+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.54336,
+      "lng": -122.37129
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383494"
+  },
+  {
+    "id": "seattle-26-00383486",
+    "location": "2470 Westlake Ave N",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383486 \u00b7 Status: Reported | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T14:14:10+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.64155,
+      "lng": -122.34203
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383486"
+  },
+  {
+    "id": "seattle-26-00383454",
+    "location": "5008 42nd Ave S",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383454 \u00b7 Status: Reported | Area: Columbia City | Dept: SDOT-Seattle Department of Transportation | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T13:58:08+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.55669,
+      "lng": -122.28043
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383454"
+  },
+  {
+    "id": "seattle-26-00383448",
+    "location": "911 N 85th St",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383448 \u00b7 Status: Open | Area: Greenwood/Phinney Ridge | Dept: FAS-Finance and Administrative Services | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T13:56:06+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.69043,
+      "lng": -122.34676
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383448"
+  },
+  {
+    "id": "seattle-26-00383423",
+    "location": "902 15th Ave E",
+    "category": "Pothole",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Pothole) \u00b7 SR #26-00383423 \u00b7 Status: Reported | Area: Miller Park | Dept: SDOT-Seattle Department of Transportation | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T13:36:12+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.62705,
+      "lng": -122.31223
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383423"
+  },
+  {
+    "id": "seattle-26-00383425",
+    "location": "9055 31st Ave SW",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383425 \u00b7 Status: Open | Area: Roxhill/Westwood | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T13:36:06+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.52127,
+      "lng": -122.37295
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383425"
+  },
+  {
+    "id": "seattle-26-00383384",
+    "location": "4980 Lewis Pl SW",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383384 \u00b7 Status: Transferred to Other Dept | Area: West Seattle Junction/Genesee Hill | Dept: FAS-Finance and Administrative Services | Via: Phone",
+    "reportedAt": "2026-12-29T13:12:45+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.5576,
+      "lng": -122.38825
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383384"
+  },
+  {
+    "id": "seattle-26-00383355",
+    "location": "1214 8th Ave",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383355 \u00b7 Status: Open | Area: First Hill | Dept: FAS-Finance and Administrative Services | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T12:56:02+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.60993,
+      "lng": -122.32986
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383355"
+  },
+  {
+    "id": "seattle-26-00383292",
+    "location": "3898 SW Cloverdale St",
+    "category": "Obstruction",
+    "severity": "Moderate",
+    "note": "Seattle 311 (Overgrown Vegetation) \u00b7 SR #26-00383292 \u00b7 Status: Transferred to Other Dept | Area: Roxhill/Westwood | Dept: FAS-Finance and Administrative Services | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T12:20:33+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.52625,
+      "lng": -122.38188
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383292"
+  },
+  {
+    "id": "seattle-26-00383282",
+    "location": "9621 12th Ave NW",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383282 \u00b7 Status: Open | Area: North Beach/Blue Ridge | Dept: SPU-Seattle Public Utilities | Via: Citizen Web Intake App",
+    "reportedAt": "2026-12-29T12:16:00+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.69997,
+      "lng": -122.37171
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383282"
+  },
+  {
+    "id": "seattle-26-00383262",
+    "location": "3733 47th Pl NE",
+    "category": "Poor Lighting",
+    "severity": "Low",
+    "note": "Seattle 311 (Streetlight Maintenance) \u00b7 SR #26-00383262 \u00b7 Status: Reported | Area: Laurelhurst/Sand Point | Dept: SCL-Seattle City Light | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T12:01:58+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.65537,
+      "lng": -122.27673
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383262"
+  },
+  {
+    "id": "seattle-26-00383126",
+    "location": "7225 27th Ave NE",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383126 \u00b7 Status: Open | Area: Ravenna/Bryant | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T10:37:59+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.68145,
+      "lng": -122.29881
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383126"
+  },
+  {
+    "id": "seattle-26-00383022",
+    "location": "4717 22nd Ave NE",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383022 \u00b7 Status: Open | Area: Ravenna/Bryant | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T09:45:58+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.66365,
+      "lng": -122.30426
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383022"
+  },
+  {
+    "id": "seattle-26-00383010",
+    "location": "12301 30th Ave NE",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00383010 \u00b7 Status: Open | Area: Olympic Hills/Victory Heights | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T09:35:57+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.71762,
+      "lng": -122.29654
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00383010"
+  },
+  {
+    "id": "seattle-26-00382975",
+    "location": "2425 Eyres Pl W",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00382975 \u00b7 Status: Open | Area: Magnolia | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T09:15:51+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.64023,
+      "lng": -122.40407
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00382975"
+  },
+  {
+    "id": "seattle-26-00382943",
+    "location": "1733 NE 113th St",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00382943 \u00b7 Status: Open | Area: Olympic Hills/Victory Heights | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T08:51:56+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.71013,
+      "lng": -122.30841
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00382943"
+  },
+  {
+    "id": "seattle-26-00382860",
+    "location": "8003 18th Ave NW",
+    "category": "Flooding",
+    "severity": "High",
+    "note": "Seattle 311 (Clogged Storm Drain) \u00b7 SR #26-00382860 \u00b7 Status: Open | Area: Whittier Heights | Dept: SPU-Seattle Public Utilities | Via: Find It Fix It Apps",
+    "reportedAt": "2026-12-29T07:49:50+00:00",
+    "confirmations": 1,
+    "isDemo": false,
+    "coords": {
+      "lat": 47.687,
+      "lng": -122.38028
+    },
+    "status": "Active",
+    "source": "seattle-311",
+    "referenceId": "26-00382860"
+  }
+]

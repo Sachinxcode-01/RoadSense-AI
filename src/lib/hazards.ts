@@ -2,12 +2,13 @@ import {
   HazardCategory,
   HazardReport,
   HazardSeverity,
+  HazardStatus,
   LatLng,
 } from '../data/demoHazards';
 
 export type SortOption = 'newest' | 'confirmations' | 'severity';
 
-export const HAZARDS_STORAGE_KEY = 'roadsense.hazards.v2';
+export const HAZARDS_STORAGE_KEY = 'roadsense.hazards.v3';
 export const CONFIRMED_STORAGE_KEY = 'roadsense.confirmedIds.v2';
 
 export const HAZARD_CATEGORIES: readonly HazardCategory[] = [
@@ -98,18 +99,22 @@ export function filterAndSortHazards(
   categoryFilter: 'All' | HazardCategory,
   severityFilter: 'All' | HazardSeverity,
   sortBy: SortOption,
-  searchQuery: string = ''
+  searchQuery: string = '',
+  statusFilter: 'All' | HazardStatus = 'All'
 ): HazardReport[] {
   const query = searchQuery.trim().toLowerCase();
   const filtered = hazards.filter((h) => {
     const matchesCategory = categoryFilter === 'All' || h.category === categoryFilter;
     const matchesSeverity = severityFilter === 'All' || h.severity === severityFilter;
+    const itemStatus: HazardStatus = h.status === 'Resolved' ? 'Resolved' : 'Active';
+    const matchesStatus = statusFilter === 'All' || itemStatus === statusFilter;
     const matchesSearch =
       !query ||
       h.location.toLowerCase().includes(query) ||
       h.category.toLowerCase().includes(query) ||
-      h.note.toLowerCase().includes(query);
-    return matchesCategory && matchesSeverity && matchesSearch;
+      h.note.toLowerCase().includes(query) ||
+      (h.referenceId ?? '').toLowerCase().includes(query);
+    return matchesCategory && matchesSeverity && matchesStatus && matchesSearch;
   });
 
   return filtered.sort((a, b) => {
@@ -124,6 +129,8 @@ export function filterAndSortHazards(
 
 export interface HazardSummary {
   total: number;
+  activeCount: number;
+  resolvedCount: number;
   highCount: number;
   moderateCount: number;
   lowCount: number;
@@ -132,6 +139,8 @@ export interface HazardSummary {
 }
 
 export function summarizeHazards(hazards: HazardReport[]): HazardSummary {
+  let activeCount = 0;
+  let resolvedCount = 0;
   let highCount = 0;
   let moderateCount = 0;
   let lowCount = 0;
@@ -139,6 +148,8 @@ export function summarizeHazards(hazards: HazardReport[]): HazardSummary {
   const counts = new Map<HazardCategory, number>();
 
   for (const h of hazards) {
+    if (h.status === 'Resolved') resolvedCount += 1;
+    else activeCount += 1;
     if (h.severity === 'High') highCount += 1;
     else if (h.severity === 'Moderate') moderateCount += 1;
     else lowCount += 1;
@@ -157,6 +168,8 @@ export function summarizeHazards(hazards: HazardReport[]): HazardSummary {
 
   return {
     total: hazards.length,
+    activeCount,
+    resolvedCount,
     highCount,
     moderateCount,
     lowCount,
@@ -178,12 +191,14 @@ export function hazardsToCsv(hazards: HazardReport[]): string {
     'Location',
     'Category',
     'Severity',
+    'Status',
     'Confirmations',
     'Latitude',
     'Longitude',
     'Reported At',
     'Note',
     'Source',
+    'Reference ID',
   ].join(',');
 
   const rows = hazards.map((h) =>
@@ -192,12 +207,14 @@ export function hazardsToCsv(hazards: HazardReport[]): string {
       csvCell(h.location),
       csvCell(h.category),
       csvCell(h.severity),
+      csvCell(h.status === 'Resolved' ? 'Resolved' : 'Active'),
       h.confirmations,
       h.coords.lat,
       h.coords.lng,
       csvCell(h.reportedAt),
       csvCell(h.note),
-      csvCell(h.isDemo ? 'Demo' : 'User'),
+      csvCell(h.source ?? (h.isDemo ? 'demo' : 'user')),
+      csvCell(h.referenceId ?? ''),
     ].join(',')
   );
 

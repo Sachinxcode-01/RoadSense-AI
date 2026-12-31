@@ -82,8 +82,8 @@ export function AboutContactPage({ apiMode, onNotify }: AboutContactPageProps) {
             <h2 style={{ fontSize: '1.05rem', margin: '0 0 0.4rem' }}>Current session</h2>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
               {apiMode
-                ? 'Connected to the configured FastAPI backend. New reports and feedback persist to the backend database.'
-                : 'Running in standalone Demo Mode. Reports stay in your browser via localStorage until VITE_API_URL is configured.'}
+                ? 'Connected to the configured FastAPI backend seeded with real City of Seattle 311 road hazard reports.'
+                : 'Running standalone with a real Seattle Open Data (311) snapshot stored in your browser via localStorage. You can sync fresh reports anytime on the Hazard Map page.'}
             </p>
           </div>
         </div>

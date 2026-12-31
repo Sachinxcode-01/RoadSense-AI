@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_HAZARDS, HazardReport } from '../data/demoHazards';
+import { DEMO_HAZARDS, HazardReport, REAL_SEATTLE_HAZARDS } from '../data/demoHazards';
 import {
   filterAndSortHazards,
   formatRelativeTime,
@@ -27,6 +27,15 @@ describe('filterAndSortHazards', () => {
       'demo-4'
     );
     expect(filterAndSortHazards(DEMO_HAZARDS, 'All', 'All', 'newest', 'nonexistent')).toEqual([]);
+  });
+
+  it('filters by status (Active vs Resolved)', () => {
+    const items: HazardReport[] = [
+      { ...DEMO_HAZARDS[0], id: 'a', status: 'Active' },
+      { ...DEMO_HAZARDS[1], id: 'r', status: 'Resolved' },
+    ];
+    expect(filterAndSortHazards(items, 'All', 'All', 'newest', '', 'Active').map((h) => h.id)).toEqual(['a']);
+    expect(filterAndSortHazards(items, 'All', 'All', 'newest', '', 'Resolved').map((h) => h.id)).toEqual(['r']);
   });
 
   it('sorts by confirmations and severity', () => {
@@ -130,9 +139,14 @@ describe('validateContactForm', () => {
 
 describe('summarizeHazards and hazardsToCsv', () => {
   it('computes accurate counts and escapes CSV formulas and quotes', () => {
-    const summary = summarizeHazards(DEMO_HAZARDS);
+    const summary = summarizeHazards([
+      ...DEMO_HAZARDS.slice(0, 3),
+      { ...DEMO_HAZARDS[3], status: 'Resolved' },
+    ]);
     expect(summary).toEqual({
       total: 4,
+      activeCount: 3,
+      resolvedCount: 1,
       highCount: 1,
       moderateCount: 2,
       lowCount: 1,
@@ -143,11 +157,28 @@ describe('summarizeHazards and hazardsToCsv', () => {
     const csv = hazardsToCsv([
       {
         ...DEMO_HAZARDS[0],
+        status: 'Active',
         location: '=HYPERLINK("bad")',
         note: 'Lane "right" closed',
+        source: 'seattle-311',
+        referenceId: '26-0001',
       },
     ]);
+    expect(csv).toContain('Status');
+    expect(csv).toContain('Reference ID');
     expect(csv).toContain('"\'=HYPERLINK(""bad"")"');
     expect(csv).toContain('"Lane ""right"" closed"');
+    expect(csv).toContain('"seattle-311","26-0001"');
+  });
+
+  it('includes a valid real Seattle 311 snapshot covering all four categories', () => {
+    expect(REAL_SEATTLE_HAZARDS.length).toBeGreaterThanOrEqual(20);
+    const categories = new Set(REAL_SEATTLE_HAZARDS.map((h) => h.category));
+    expect(categories).toEqual(
+      new Set(['Pothole', 'Flooding', 'Obstruction', 'Poor Lighting'])
+    );
+    expect(REAL_SEATTLE_HAZARDS.every((h) => h.source === 'seattle-311' && !h.isDemo)).toBe(
+      true
+    );
   });
 });

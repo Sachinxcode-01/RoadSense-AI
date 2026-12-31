@@ -1197,6 +1197,16 @@
   border: 1px solid var(--safe-border);
 }
 
+@keyframes rsSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rs-spin {
+  animation: rsSpin 0.85s linear infinite;
+}
+
 /* CTA Hero Banner */
 .rs-cta-card {
   position: relative;
@@ -1305,7 +1315,8 @@
   .rs-feature-panel,
   .rs-theme-icon,
   .rs-toast,
-  .rs-toast-progress {
+  .rs-toast-progress,
+  .rs-spin {
     animation: none !important;
   }
 

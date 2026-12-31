@@ -6,12 +6,14 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .db import get_connection, init_db, row_to_hazard
+from .db import get_connection, init_db, row_to_hazard, upsert_hazards
+from .seattle_open_data import SEATTLE_311_SOURCE, fetch_seattle_hazards
 
 HazardCategory = Literal["Pothole", "Flooding", "Obstruction", "Poor Lighting"]
 HazardSeverity = Literal["Low", "Moderate", "High"]
@@ -58,7 +60,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="RoadSense-AI API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="RoadSense-AI API", version="0.4.0", lifespan=lifespan)
 
 raw_origins = os.environ.get(
     "CORS_ORIGINS",
@@ -123,7 +125,7 @@ def _query_hazards(
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "version": "0.3.0", "storage": "sqlite"}
+    return {"status": "ok", "version": "0.4.0", "storage": "sqlite"}
 
 
 @app.get("/api/stats")
@@ -197,6 +199,26 @@ def list_hazards(
     )
 
 
+@app.post("/api/hazards/sync")
+def sync_hazards(limit: int = Query(default=40, ge=4, le=100)) -> dict:
+    try:
+        items = fetch_seattle_hazards(limit=limit)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not fetch live Seattle 311 data: {exc}",
+        ) from exc
+
+    inserted, updated = upsert_hazards(items)
+    return {
+        "synced": len(items),
+        "inserted": inserted,
+        "updated": updated,
+        "source": SEATTLE_311_SOURCE,
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @app.get("/api/hazards/export")
 def export_hazards_csv(
     category: HazardCategory | None = Query(default=None),
@@ -227,6 +249,7 @@ def export_hazards_csv(
             "Reported At",
             "Note",
             "Source",
+            "Reference ID",
         ]
     )
     for h in hazards:
@@ -242,7 +265,8 @@ def export_hazards_csv(
                 h["coords"]["lng"],
                 _csv_safe(h["reportedAt"]),
                 _csv_safe(h["note"]),
-                "Demo" if h["isDemo"] else "User",
+                _csv_safe(h.get("source") or ("demo" if h["isDemo"] else "user")),
+                _csv_safe(h.get("referenceId") or ""),
             ]
         )
 
@@ -282,8 +306,8 @@ def create_hazard(payload: HazardCreate) -> dict:
             """
             INSERT INTO hazards (
                 id, location, category, severity, note,
-                reported_at, confirmations, is_demo, lat, lng, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                reported_at, confirmations, is_demo, lat, lng, status, source, reference_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 hazard_id,
@@ -297,6 +321,8 @@ def create_hazard(payload: HazardCreate) -> dict:
                 payload.coords.lat,
                 payload.coords.lng,
                 "Active",
+                "user",
+                None,
             ),
         )
         row = conn.execute(

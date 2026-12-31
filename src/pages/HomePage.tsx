@@ -172,24 +172,24 @@ const FEATURE_TABS: {
   {
     id: 'backend',
     label: 'Backend & API',
-    title: 'Full FastAPI v0.3 + SQLite service',
+    title: 'FastAPI v0.4 + live Seattle 311 sync',
     summary:
-      'Run standalone in localStorage Demo Mode or connect the FastAPI backend via VITE_API_URL for shared multi-user persistence.',
+      'Run standalone with a real Seattle Open Data (311) snapshot or connect the FastAPI backend via VITE_API_URL for shared SQLite persistence and live sync.',
     points: [
+      {
+        lead: 'Real civic open data',
+        detail: 'POST /api/hazards/sync pulls real potholes, clogged drains, obstructions, and streetlight outages from City of Seattle Find It, Fix It (5ngg-rpne).',
+      },
       {
         lead: 'Server-side filtering & stats',
         detail: 'GET /api/hazards supports category, severity, status, search, and sort query params, paired with GET /api/stats.',
       },
       {
         lead: 'Safe schema migrations',
-        detail: 'Idempotent SQLite startup migration adds the status column automatically without wiping existing records.',
-      },
-      {
-        lead: 'Automatic fallback',
-        detail: 'If the configured API is unreachable, the UI notifies the user cleanly and falls back to labeled sample data.',
+        detail: 'Idempotent SQLite startup migrations add status, source, and reference_id columns automatically without wiping existing records.',
       },
     ],
-    tags: ['FastAPI 0.3', 'SQLite', 'PostGIS schema.sql', 'CORS ready'],
+    tags: ['FastAPI 0.4', 'Seattle 311 API', 'SQLite', 'PostGIS schema.sql'],
   },
   {
     id: 'privacy',
@@ -219,6 +219,7 @@ const API_ENDPOINTS: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string
   { method: 'GET', path: '/api/health', desc: 'API health, version, and active storage mode.' },
   { method: 'GET', path: '/api/stats', desc: 'Aggregate counts by severity, status, category, and confirmations.' },
   { method: 'GET', path: '/api/hazards', desc: 'Filter by category, severity, status, search, and sort.' },
+  { method: 'POST', path: '/api/hazards/sync', desc: 'Sync live road hazards from Seattle Open Data (311).' },
   { method: 'GET', path: '/api/hazards/export', desc: 'Download filtered reports as a formula-safe CSV file.' },
   { method: 'GET', path: '/api/hazards/{id}', desc: 'Fetch a single hazard report by ID.' },
   { method: 'POST', path: '/api/hazards', desc: 'Validate and create a new road hazard report.' },
@@ -303,8 +304,8 @@ export function HomePage({
               />
               <span>
                 {apiMode
-                  ? `FastAPI v${apiVersion ?? '0.3.0'} connected`
-                  : 'Local demo mode active'}
+                  ? `FastAPI v${apiVersion ?? '0.4.0'} + Seattle 311`
+                  : 'Real Seattle 311 snapshot'}
               </span>
             </div>
 
@@ -360,11 +361,11 @@ export function HomePage({
               <div>
                 <h2 className="home-preview-title">Live road snapshot</h2>
                 <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                  {apiMode ? 'Synced with SQLite backend' : 'Click any row to open on map'}
+                  {apiMode ? 'Synced with SQLite + Seattle 311' : 'Click any row to open on map'}
                 </span>
               </div>
-              <span className={`badge ${apiMode ? 'badge-safe' : 'badge-demo'}`}>
-                {apiMode ? 'Live API' : 'Sample Data'}
+              <span className={`badge ${apiMode ? 'badge-safe' : 'badge-low'}`}>
+                {apiMode ? 'Live API' : 'Seattle 311'}
               </span>
             </div>
 

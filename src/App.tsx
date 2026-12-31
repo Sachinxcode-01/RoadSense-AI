@@ -3,20 +3,23 @@ import { Footer } from './components/Footer';
 import { Navbar, PageId } from './components/Navbar';
 import { ToastItem, ToastViewport } from './components/Toast';
 import {
-  DEMO_HAZARDS,
   HazardCategory,
   HazardReport,
   HazardSeverity,
   HazardStatus,
   LatLng,
+  REAL_SEATTLE_HAZARDS,
 } from './data/demoHazards';
 import {
+  SyncHazardsResult,
   createHazard,
   deleteHazard,
   fetchHazards,
   fetchHealth,
+  fetchLiveSeattle311,
   isApiConfigured,
   setHazardConfirmation,
+  syncHazards,
   updateHazard,
 } from './lib/api';
 import {
@@ -100,7 +103,7 @@ export function App() {
   const [hazards, setHazards] = useState<HazardReport[]>(() =>
     isApiConfigured
       ? []
-      : parseStoredHazards(readStorage(HAZARDS_STORAGE_KEY), DEMO_HAZARDS)
+      : parseStoredHazards(readStorage(HAZARDS_STORAGE_KEY), REAL_SEATTLE_HAZARDS)
   );
   const [confirmedIds, setConfirmedIds] = useState<string[]>(() =>
     parseStoredConfirmedIds(readStorage(CONFIRMED_STORAGE_KEY))
@@ -163,9 +166,9 @@ export function App() {
       })
       .catch(() => {
         if (!active) return;
-        setHazards(DEMO_HAZARDS);
+        setHazards(REAL_SEATTLE_HAZARDS);
         setApiError(
-          'Could not reach the configured backend API. Showing demo data instead.'
+          'Could not reach the configured backend API. Showing real Seattle Open Data (311) snapshot instead.'
         );
       })
       .finally(() => {
@@ -217,7 +220,7 @@ export function App() {
     }
     setConfirmedIds([]);
     if (!isApiConfigured) {
-      setHazards(DEMO_HAZARDS);
+      setHazards(REAL_SEATTLE_HAZARDS);
     }
   };
 
@@ -265,6 +268,8 @@ export function App() {
       confirmations: 1,
       isDemo: false,
       coords: input.coords,
+      status: 'Active',
+      source: 'user',
     };
     setHazards((prev) => [newHazard, ...prev]);
     setConfirmedIds((prev) =>
@@ -314,6 +319,45 @@ export function App() {
     );
   };
 
+  const handleSyncLive = async (): Promise<SyncHazardsResult> => {
+    if (isApiConfigured && !apiError) {
+      const result = await syncHazards(40);
+      const refreshed = await fetchHazards();
+      setHazards(refreshed);
+      return result;
+    }
+
+    const liveItems = await fetchLiveSeattle311(40);
+    let inserted = 0;
+    let updated = 0;
+    setHazards((prev) => {
+      const byId = new Map(prev.map((item) => [item.id, item]));
+      for (const item of liveItems) {
+        const existing = byId.get(item.id);
+        if (existing) {
+          byId.set(item.id, {
+            ...item,
+            confirmations: Math.max(existing.confirmations, item.confirmations),
+          });
+          updated += 1;
+        } else {
+          byId.set(item.id, item);
+          inserted += 1;
+        }
+      }
+      return Array.from(byId.values()).sort(
+        (a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt)
+      );
+    });
+    return {
+      synced: liveItems.length,
+      inserted,
+      updated,
+      source: 'seattle-311',
+      fetchedAt: new Date().toISOString(),
+    };
+  };
+
   const liveBackendActive = isApiConfigured && !apiError;
 
   return (
@@ -330,13 +374,13 @@ export function App() {
           />
           {liveBackendActive ? (
             <span>
-              <strong>Connected Mode:</strong> Hazard reports sync with the backend API. Do
-              not use while driving.
+              <strong>Connected Mode:</strong> FastAPI + SQLite synced with Seattle Open Data
+              (311). Do not use while driving.
             </span>
           ) : (
             <span>
-              <strong>Demo Mode:</strong> Sample data stored locally in this browser. Do
-              not use while driving.
+              <strong>Standalone Mode:</strong> Real Seattle Open Data (311) snapshot stored
+              locally in this browser. Do not use while driving.
             </span>
           )}
         </div>
@@ -374,6 +418,7 @@ export function App() {
               onConfirmHazard={handleConfirmHazard}
               onToggleStatus={handleToggleHazardStatus}
               onDeleteHazard={handleDeleteHazard}
+              onSyncLive={handleSyncLive}
             />
           )}
           {currentPage === 'how-it-works' && (
