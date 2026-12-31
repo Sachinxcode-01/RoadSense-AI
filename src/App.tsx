@@ -12,6 +12,7 @@ import {
 } from './data/demoHazards';
 import {
   SyncHazardsResult,
+  UpdateHazardPayload,
   createHazard,
   deleteHazard,
   fetchHazards,
@@ -305,19 +306,24 @@ export function App() {
     setConfirmedIds((prev) => prev.filter((item) => item !== id));
   };
 
-  const handleToggleHazardStatus = async (
+  const handleUpdateHazard = async (
     id: string,
-    nextStatus: HazardStatus
+    payload: UpdateHazardPayload
   ): Promise<void> => {
     if (isApiConfigured && !apiError) {
-      const updated = await updateHazard(id, { status: nextStatus });
+      const updated = await updateHazard(id, payload);
       setHazards((prev) => prev.map((h) => (h.id === id ? updated : h)));
       return;
     }
     setHazards((prev) =>
-      prev.map((h) => (h.id === id ? { ...h, status: nextStatus } : h))
+      prev.map((h) => (h.id === id ? { ...h, ...payload } : h))
     );
   };
+
+  const handleToggleHazardStatus = async (
+    id: string,
+    nextStatus: HazardStatus
+  ): Promise<void> => handleUpdateHazard(id, { status: nextStatus });
 
   const handleSyncLive = async (): Promise<SyncHazardsResult> => {
     if (isApiConfigured && !apiError) {
@@ -417,6 +423,7 @@ export function App() {
               onAddHazard={handleAddHazard}
               onConfirmHazard={handleConfirmHazard}
               onToggleStatus={handleToggleHazardStatus}
+              onUpdateHazard={handleUpdateHazard}
               onDeleteHazard={handleDeleteHazard}
               onSyncLive={handleSyncLive}
             />

@@ -1,0 +1,4 @@
+# Optional dependencies for local YOLO road-hazard inference (ROADSENSE_YOLO_MODEL).
+# Install alongside backend/requirements.txt only when running local YOLO weights.
+ultralytics>=8.3,<9.0
+opencv-python-headless>=4.10,<5.0

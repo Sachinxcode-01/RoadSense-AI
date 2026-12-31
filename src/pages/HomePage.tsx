@@ -172,24 +172,24 @@ const FEATURE_TABS: {
   {
     id: 'backend',
     label: 'Backend & API',
-    title: 'FastAPI v0.4 + live Seattle 311 sync',
+    title: 'FastAPI v0.5 + live Seattle 311 sync',
     summary:
-      'Run standalone with a real Seattle Open Data (311) snapshot or connect the FastAPI backend via VITE_API_URL for shared SQLite persistence and live sync.',
+      'Run standalone with a real Seattle Open Data (311) snapshot or connect the FastAPI backend via VITE_API_URL for shared SQLite persistence, live sync, rate limiting, and photo analysis.',
     points: [
       {
         lead: 'Real civic open data',
         detail: 'POST /api/hazards/sync pulls real potholes, clogged drains, obstructions, and streetlight outages from City of Seattle Find It, Fix It (5ngg-rpne).',
       },
       {
-        lead: 'Server-side filtering & stats',
-        detail: 'GET /api/hazards supports category, severity, status, search, and sort query params, paired with GET /api/stats.',
+        lead: 'Photo hazard analysis',
+        detail: 'POST /api/hazards/analyze-photo analyzes uploaded JPEG/PNG/WebP photos in memory using Gemini Vision (or local Pillow heuristic fallback).',
       },
       {
-        lead: 'Safe schema migrations',
-        detail: 'Idempotent SQLite startup migrations add status, source, and reference_id columns automatically without wiping existing records.',
+        lead: 'Hardened for deployment',
+        detail: 'Includes per-IP rate limiting, optional admin token guard, Resend/SMTP contact delivery, Dockerfile, render.yaml, and vercel.json.',
       },
     ],
-    tags: ['FastAPI 0.4', 'Seattle 311 API', 'SQLite', 'PostGIS schema.sql'],
+    tags: ['FastAPI 0.5', 'Seattle 311 API', 'Rate limited', 'Photo AI'],
   },
   {
     id: 'privacy',
@@ -220,6 +220,7 @@ const API_ENDPOINTS: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string
   { method: 'GET', path: '/api/stats', desc: 'Aggregate counts by severity, status, category, and confirmations.' },
   { method: 'GET', path: '/api/hazards', desc: 'Filter by category, severity, status, search, and sort.' },
   { method: 'POST', path: '/api/hazards/sync', desc: 'Sync live road hazards from Seattle Open Data (311).' },
+  { method: 'POST', path: '/api/hazards/analyze-photo', desc: 'Analyze an uploaded road photo for category and severity.' },
   { method: 'GET', path: '/api/hazards/export', desc: 'Download filtered reports as a formula-safe CSV file.' },
   { method: 'GET', path: '/api/hazards/{id}', desc: 'Fetch a single hazard report by ID.' },
   { method: 'POST', path: '/api/hazards', desc: 'Validate and create a new road hazard report.' },
@@ -304,7 +305,7 @@ export function HomePage({
               />
               <span>
                 {apiMode
-                  ? `FastAPI v${apiVersion ?? '0.4.0'} + Seattle 311`
+                  ? `FastAPI v${apiVersion ?? '0.5.0'} + Seattle 311`
                   : 'Real Seattle 311 snapshot'}
               </span>
             </div>
@@ -802,15 +803,16 @@ export function HomePage({
                   Dual-mode architecture
                 </h2>
                 <p className="rs-section-sub" style={{ marginBottom: '1rem' }}>
-                  Run immediately in the browser with <code>localStorage</code>, or point{' '}
-                  <code>VITE_API_URL</code> at the FastAPI v0.3 + SQLite service for shared
-                  storage, server-side filters, aggregate stats, and CSV exports.
+                  Run immediately in the browser with a real Seattle 311 snapshot and{' '}
+                  <code>localStorage</code>, or point <code>VITE_API_URL</code> at the
+                  FastAPI v0.5 + SQLite service for shared storage, live 311 sync, photo
+                  hazard analysis, rate limiting, and CSV exports.
                 </p>
                 <ul className="fact-list" style={{ marginBottom: '1.25rem' }}>
-                  <li>Automatic idempotent SQLite migration adds hazard status tracking.</li>
-                  <li>Reference PostgreSQL + PostGIS <code>schema.sql</code> ready for scale.</li>
-                  <li>CORS pre-configured for both Vite dev (5173) and preview (4173).</li>
-                  <li>Planned next: auth, moderation, SMTP delivery, and YOLO/OpenCV detection.</li>
+                  <li>Idempotent SQLite migrations add status, source, and reference IDs.</li>
+                  <li>Reference PostgreSQL + PostGIS <code>schema.sql</code> and Docker/Render/Vercel configs.</li>
+                  <li>Per-IP rate limiting, optional admin token guard, and Resend/SMTP contact delivery.</li>
+                  <li>Planned next: PostGIS runtime adapter, user accounts, and custom-trained weights.</li>
                 </ul>
                 <button
                   type="button"
@@ -826,7 +828,7 @@ export function HomePage({
 
           <Reveal delay={70}>
             <h3 style={{ fontSize: '1.15rem', margin: '0 0 0.85rem' }}>
-              FastAPI v0.3 REST endpoints
+              FastAPI v0.5 REST endpoints
             </h3>
             <div className="rs-endpoint-grid">
               {API_ENDPOINTS.map((ep) => (

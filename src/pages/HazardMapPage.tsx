@@ -1,14 +1,17 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Camera,
   Check,
   Copy,
   Download,
   ExternalLink,
   LocateFixed,
   MapPin,
+  Pencil,
   RefreshCw,
   Search,
+  Sparkles,
   ThumbsUp,
   Trash2,
   X,
@@ -24,7 +27,12 @@ import {
   LatLng,
   SEATTLE_311_PORTAL_URL,
 } from '../data/demoHazards';
-import { SyncHazardsResult } from '../lib/api';
+import {
+  PhotoAnalysisResult,
+  SyncHazardsResult,
+  UpdateHazardPayload,
+  analyzeHazardPhoto,
+} from '../lib/api';
 import {
   HAZARD_CATEGORIES,
   HAZARD_SEVERITIES,
@@ -54,6 +62,7 @@ interface HazardMapPageProps {
   }) => Promise<HazardReport>;
   onConfirmHazard: (id: string) => Promise<void>;
   onToggleStatus: (id: string, nextStatus: HazardStatus) => Promise<void>;
+  onUpdateHazard: (id: string, payload: UpdateHazardPayload) => Promise<void>;
   onDeleteHazard: (id: string) => Promise<void>;
   onSyncLive: () => Promise<SyncHazardsResult>;
 }
@@ -74,6 +83,7 @@ export function HazardMapPage({
   onAddHazard,
   onConfirmHazard,
   onToggleStatus,
+  onUpdateHazard,
   onDeleteHazard,
   onSyncLive,
 }: HazardMapPageProps) {
@@ -92,6 +102,19 @@ export function HazardMapPage({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  // Inline edit state for user-submitted reports
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLocation, setEditLocation] = useState('');
+  const [editCategory, setEditCategory] = useState<HazardCategory>('Pothole');
+  const [editSeverity, setEditSeverity] = useState<HazardSeverity>('Moderate');
+  const [editNote, setEditNote] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Optional photo analysis state
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoAnalysis, setPhotoAnalysis] = useState<PhotoAnalysisResult | null>(null);
+  const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
+
   // Form state
   const [location, setLocation] = useState('');
   const [category, setCategory] = useState<HazardCategory>('Pothole');
@@ -106,6 +129,12 @@ export function HazardMapPage({
     const match = hazards.find((h) => h.id === initialSelectedId);
     if (match) setFocusCoords({ ...match.coords });
   }, [initialSelectedId, hazards]);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    };
+  }, [photoPreviewUrl]);
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = { All: hazards.length };
@@ -146,9 +175,105 @@ export function HazardMapPage({
   const handleSelectHazard = (id: string) => {
     setSelectedId(id);
     setConfirmDeleteId(null);
+    setEditingId(null);
     const match = hazards.find((h) => h.id === id);
     if (match) {
       setFocusCoords({ ...match.coords });
+    }
+  };
+
+  const handleStartEdit = (hazard: HazardReport) => {
+    setEditingId(hazard.id);
+    setEditLocation(hazard.location);
+    setEditCategory(hazard.category);
+    setEditSeverity(hazard.severity);
+    setEditNote(hazard.note);
+    setConfirmDeleteId(null);
+  };
+
+  const handleSaveEdit = async (e: FormEvent, id: string) => {
+    e.preventDefault();
+    const trimmed = editLocation.trim();
+    if (!trimmed) {
+      onNotify('error', 'Location cannot be empty.');
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      await onUpdateHazard(id, {
+        location: trimmed,
+        category: editCategory,
+        severity: editSeverity,
+        note: editNote.trim() || 'No additional notes provided.',
+      });
+      setEditingId(null);
+      onNotify('success', 'Hazard report updated.');
+    } catch {
+      onNotify('error', 'Could not save report changes.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleClearPhoto = () => {
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhotoPreviewUrl(null);
+    setPhotoAnalysis(null);
+  };
+
+  const handlePhotoSelected = async (file: File | null) => {
+    if (!file) return;
+    const allowed: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      onNotify('error', 'Upload a JPEG, PNG, or WebP photo.');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      onNotify('error', 'Photo must be 4 MB or smaller.');
+      return;
+    }
+
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhotoPreviewUrl(URL.createObjectURL(file));
+    setPhotoAnalysis(null);
+
+    if (!apiMode) {
+      onNotify('info', 'Connect the FastAPI backend to enable AI photo analysis.');
+      return;
+    }
+
+    setIsAnalyzingPhoto(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.readAsDataURL(file);
+      });
+      const result = await analyzeHazardPhoto(
+        dataUrl,
+        file.type as 'image/jpeg' | 'image/png' | 'image/webp'
+      );
+      setPhotoAnalysis(result);
+      setCategory(result.category);
+      setSeverity(result.severity);
+      onNotify(
+        'success',
+        `Suggested ${result.category} (${result.severity}) via ${
+          result.provider === 'yolo'
+            ? 'YOLO'
+            : result.provider === 'gemini-vision'
+            ? 'Gemini Vision'
+            : 'local heuristic'
+        }.`
+      );
+    } catch (err) {
+      onNotify(
+        'error',
+        err instanceof Error ? err.message : 'Could not analyze photo right now.'
+      );
+    } finally {
+      setIsAnalyzingPhoto(false);
     }
   };
 
@@ -299,6 +424,7 @@ export function HazardMapPage({
       setDraftCoords(null);
       setLocation('');
       setNote('');
+      handleClearPhoto();
       onNotify(
         'success',
         apiMode
@@ -573,9 +699,94 @@ export function HazardMapPage({
                     )}
                   </div>
 
-                  <p className="selected-note">{selectedHazard.note}</p>
+                  {editingId === selectedHazard.id ? (
+                    <form
+                      onSubmit={(e) => void handleSaveEdit(e, selectedHazard.id)}
+                      style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', marginTop: '0.5rem' }}
+                    >
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label htmlFor="edit-location" className="form-label">
+                          Location
+                        </label>
+                        <input
+                          id="edit-location"
+                          type="text"
+                          className="form-input"
+                          value={editLocation}
+                          onChange={(e) => setEditLocation(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label htmlFor="edit-category" className="form-label">
+                            Category
+                          </label>
+                          <select
+                            id="edit-category"
+                            className="form-select"
+                            value={editCategory}
+                            onChange={(e) => setEditCategory(e.target.value as HazardCategory)}
+                          >
+                            {HAZARD_CATEGORIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label htmlFor="edit-severity" className="form-label">
+                            Severity
+                          </label>
+                          <select
+                            id="edit-severity"
+                            className="form-select"
+                            value={editSeverity}
+                            onChange={(e) => setEditSeverity(e.target.value as HazardSeverity)}
+                          >
+                            {HAZARD_SEVERITIES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label htmlFor="edit-note" className="form-label">
+                          Note
+                        </label>
+                        <textarea
+                          id="edit-note"
+                          className="form-textarea"
+                          maxLength={NOTE_MAX}
+                          value={editNote}
+                          onChange={(e) => setEditNote(e.target.value)}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-sm"
+                          disabled={isSavingEdit}
+                        >
+                          {isSavingEdit ? 'Saving...' : 'Save changes'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <p className="selected-note">{selectedHazard.note}</p>
 
-                  <div className="selected-actions">
+                      <div className="selected-actions">
                     <button
                       type="button"
                       aria-pressed={isSelectedConfirmed}
@@ -637,6 +848,18 @@ export function HazardMapPage({
                     </a>
 
                     {!selectedHazard.isDemo &&
+                      selectedHazard.source !== 'seattle-311' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleStartEdit(selectedHazard)}
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                          Edit
+                        </button>
+                      )}
+
+                    {!selectedHazard.isDemo &&
                       selectedHazard.source !== 'seattle-311' &&
                       (confirmDeleteId === selectedHazard.id ? (
                         <>
@@ -665,7 +888,9 @@ export function HazardMapPage({
                           Delete
                         </button>
                       ))}
-                  </div>
+                      </div>
+                    </>
+                  )}
                 </article>
               )}
 
@@ -818,6 +1043,125 @@ export function HazardMapPage({
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Lane, visibility, or what drivers should watch for..."
               />
+            </div>
+
+            <div className="form-group">
+              <div className="form-label-row">
+                <label htmlFor="hazard-photo" className="form-label">
+                  Photo auto-detect (optional)
+                </label>
+                {photoPreviewUrl && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={handleClearPhoto}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <label
+                htmlFor="hazard-photo"
+                className="btn btn-secondary btn-sm"
+                style={{ width: '100%', cursor: 'pointer', justifyContent: 'center' }}
+              >
+                <Camera size={15} aria-hidden="true" />
+                {isAnalyzingPhoto ? 'Analyzing photo...' : 'Upload road photo'}
+              </label>
+              <input
+                id="hazard-photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={isAnalyzingPhoto}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  void handlePhotoSelected(file);
+                  e.target.value = '';
+                }}
+              />
+              {photoPreviewUrl && (
+                <div style={{ marginTop: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  <div
+                    style={{
+                      position: 'relative',
+                      width: '100%',
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <img
+                      src={photoPreviewUrl}
+                      alt="Uploaded road hazard preview"
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        maxHeight: 200,
+                        objectFit: 'cover',
+                      }}
+                    />
+                    {photoAnalysis?.detections?.map((det, idx) => (
+                      <div
+                        key={`${det.label}-${idx}`}
+                        style={{
+                          position: 'absolute',
+                          left: `${det.box.x * 100}%`,
+                          top: `${det.box.y * 100}%`,
+                          width: `${det.box.w * 100}%`,
+                          height: `${det.box.h * 100}%`,
+                          border: '2px solid #2dd4bf',
+                          borderRadius: 4,
+                          boxSizing: 'border-box',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <span
+                          style={{
+                            position: 'absolute',
+                            top: -18,
+                            left: 0,
+                            background: '#0e3b43',
+                            color: '#ffffff',
+                            fontSize: '0.68rem',
+                            fontWeight: 600,
+                            padding: '1px 5px',
+                            borderRadius: 4,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {det.label} {Math.round(det.confidence * 100)}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {photoAnalysis && (
+                    <div
+                      className="surface-muted"
+                      style={{ padding: '0.55rem 0.7rem', fontSize: '0.8rem', lineHeight: 1.45 }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.2rem' }}>
+                        <Sparkles size={13} aria-hidden="true" />
+                        <strong>
+                          {photoAnalysis.category} · {photoAnalysis.severity}
+                        </strong>
+                        <span className="badge badge-low">
+                          {photoAnalysis.provider === 'yolo'
+                            ? 'YOLO'
+                            : photoAnalysis.provider === 'gemini-vision'
+                            ? 'Gemini Vision'
+                            : 'Local heuristic'}{' '}
+                          ({Math.round(photoAnalysis.confidence * 100)}%)
+                        </span>
+                      </div>
+                      <span style={{ color: 'var(--text-secondary)' }}>{photoAnalysis.summary}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              <span style={{ display: 'block', fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
+                Analyzed in memory only (JPEG/PNG/WebP, max 4 MB). Not stored permanently.
+              </span>
             </div>
 
             <div className="pin-status-row">

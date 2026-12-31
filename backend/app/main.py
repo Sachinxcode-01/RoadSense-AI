@@ -7,13 +7,16 @@ from datetime import datetime, timezone
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, status
+from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .db import get_connection, init_db, row_to_hazard, upsert_hazards
+from .email_service import deliver_contact_email
+from .hazard_analyzer import analyze_hazard_photo
 from .seattle_open_data import SEATTLE_311_SOURCE, fetch_seattle_hazards
+from .security import enforce_rate_limit, require_admin_if_configured
 
 HazardCategory = Literal["Pothole", "Flooding", "Obstruction", "Poor Lighting"]
 HazardSeverity = Literal["Low", "Moderate", "High"]
@@ -54,13 +57,18 @@ class ContactCreate(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
 
+class PhotoAnalyzeRequest(BaseModel):
+    imageBase64: str = Field(min_length=1, max_length=6_000_000)
+    mimeType: Literal["image/jpeg", "image/png", "image/webp"]
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
     yield
 
 
-app = FastAPI(title="RoadSense-AI API", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="RoadSense-AI API", version="0.5.0", lifespan=lifespan)
 
 raw_origins = os.environ.get(
     "CORS_ORIGINS",
@@ -73,7 +81,7 @@ app.add_middleware(
     allow_origins=cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Admin-Token"],
 )
 
 
@@ -124,8 +132,28 @@ def _query_hazards(
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "version": "0.4.0", "storage": "sqlite"}
+def health() -> dict[str, object]:
+    yolo_model = os.environ.get("ROADSENSE_YOLO_MODEL", "").strip()
+    if yolo_model and os.path.isfile(yolo_model):
+        photo_provider = "yolo"
+    elif os.environ.get("GEMINI_API_KEY", "").strip():
+        photo_provider = "gemini-vision"
+    else:
+        photo_provider = "local-heuristic"
+    return {
+        "status": "ok",
+        "version": "0.5.0",
+        "storage": "sqlite",
+        "adminProtection": bool(os.environ.get("ROADSENSE_ADMIN_TOKEN", "").strip()),
+        "photoAiProvider": photo_provider,
+        "emailConfigured": bool(
+            os.environ.get("CONTACT_TO_EMAIL", "").strip()
+            and (
+                os.environ.get("RESEND_API_KEY", "").strip()
+                or os.environ.get("SMTP_HOST", "").strip()
+            )
+        ),
+    }
 
 
 @app.get("/api/stats")
@@ -200,7 +228,11 @@ def list_hazards(
 
 
 @app.post("/api/hazards/sync")
-def sync_hazards(limit: int = Query(default=40, ge=4, le=100)) -> dict:
+def sync_hazards(
+    request: Request,
+    limit: int = Query(default=40, ge=4, le=100),
+) -> dict:
+    enforce_rate_limit(request, "sync", max_requests=6, window_seconds=60)
     try:
         items = fetch_seattle_hazards(limit=limit)
     except (httpx.HTTPError, ValueError) as exc:
@@ -217,6 +249,18 @@ def sync_hazards(limit: int = Query(default=40, ge=4, le=100)) -> dict:
         "source": SEATTLE_311_SOURCE,
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@app.post("/api/hazards/analyze-photo")
+def analyze_photo(request: Request, payload: PhotoAnalyzeRequest) -> dict:
+    enforce_rate_limit(request, "analyze-photo", max_requests=15, window_seconds=60)
+    try:
+        return analyze_hazard_photo(payload.imageBase64, payload.mimeType)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
 
 
 @app.get("/api/hazards/export")
@@ -289,7 +333,8 @@ def get_hazard(hazard_id: str) -> dict:
 
 
 @app.post("/api/hazards", status_code=status.HTTP_201_CREATED)
-def create_hazard(payload: HazardCreate) -> dict:
+def create_hazard(request: Request, payload: HazardCreate) -> dict:
+    enforce_rate_limit(request, "create-hazard", max_requests=20, window_seconds=60)
     location = payload.location.strip()
     if not location:
         raise HTTPException(
@@ -399,7 +444,8 @@ def update_confirmation(hazard_id: str, payload: ConfirmAction) -> dict:
 
 
 @app.delete("/api/hazards/{hazard_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_hazard(hazard_id: str) -> None:
+def delete_hazard(request: Request, hazard_id: str) -> None:
+    require_admin_if_configured(request)
     with get_connection() as conn:
         cursor = conn.execute("DELETE FROM hazards WHERE id = ?", (hazard_id,))
         if cursor.rowcount == 0:
@@ -407,22 +453,25 @@ def delete_hazard(hazard_id: str) -> None:
 
 
 @app.post("/api/contact", status_code=status.HTTP_201_CREATED)
-def submit_contact(payload: ContactCreate) -> dict[str, str]:
-    # shortcut: stores messages locally instead of sending email; wire SMTP/Resend in production.
+def submit_contact(request: Request, payload: ContactCreate) -> dict[str, str]:
+    enforce_rate_limit(request, "contact", max_requests=10, window_seconds=60)
     message_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
+    clean_name = payload.name.strip()
+    clean_email = payload.email.strip()
+    clean_message = payload.message.strip()
     with get_connection() as conn:
         conn.execute(
             """
             INSERT INTO contact_messages (id, name, email, message, created_at)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (
-                message_id,
-                payload.name.strip(),
-                payload.email.strip(),
-                payload.message.strip(),
-                created_at,
-            ),
+            (message_id, clean_name, clean_email, clean_message, created_at),
         )
-    return {"id": message_id, "status": "received"}
+    delivery = deliver_contact_email(
+        message_id=message_id,
+        name=clean_name,
+        email=clean_email,
+        message=clean_message,
+    )
+    return {"id": message_id, "status": "received", "delivery": delivery}

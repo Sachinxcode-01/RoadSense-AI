@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: roadsense-ai-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ROADSENSE_DB_PATH
+        value: /data/roadsense.db
+      - key: ROADSENSE_ADMIN_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: CONTACT_TO_EMAIL
+        sync: false
+      - key: CONTACT_FROM_EMAIL
+        sync: false
+    disk:
+      name: roadsense-data
+      mountPath: /data
+      sizeGB: 1

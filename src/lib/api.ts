@@ -35,6 +35,26 @@ export interface ApiHealth {
   status: string;
   version?: string;
   storage?: string;
+  adminProtection?: boolean;
+  photoAiProvider?: string;
+  emailConfigured?: boolean;
+}
+
+export interface PhotoDetection {
+  label: string;
+  category: HazardCategory;
+  severity: HazardSeverity;
+  confidence: number;
+  box: { x: number; y: number; w: number; h: number };
+}
+
+export interface PhotoAnalysisResult {
+  category: HazardCategory;
+  severity: HazardSeverity;
+  confidence: number;
+  summary: string;
+  provider: 'yolo' | 'gemini-vision' | 'local-heuristic';
+  detections?: PhotoDetection[];
 }
 
 export interface ContactPayload {
@@ -129,6 +149,28 @@ export async function syncHazards(limit = 40): Promise<SyncHazardsResult> {
   });
   if (!res.ok) throw new Error(`Failed to sync live 311 data (${res.status})`);
   return (await res.json()) as SyncHazardsResult;
+}
+
+export async function analyzeHazardPhoto(
+  imageBase64: string,
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp'
+): Promise<PhotoAnalysisResult> {
+  const res = await fetch(apiUrl('/api/hazards/analyze-photo'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64, mimeType }),
+  });
+  if (!res.ok) {
+    let detail = `Photo analysis failed (${res.status})`;
+    try {
+      const err = (await res.json()) as { detail?: string };
+      if (err.detail) detail = err.detail;
+    } catch {
+      // Keep fallback message.
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as PhotoAnalysisResult;
 }
 
 export function getExportCsvUrl(): string {

@@ -20,15 +20,18 @@ Pre-trip road hazard reporting and safety map built with React, TypeScript, Vite
   - Vitest unit tests in [`src/lib/hazards.test.ts`](src/lib/hazards.test.ts).
   - GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) running frontend (`npm ci`, `npm test`, `npm run build`) and backend (`unittest`) checks.
 - **Optional Backend (`backend/`):**
-  - FastAPI v0.4 service ([`backend/app/main.py`](backend/app/main.py)) with SQLite local storage by default (`ROADSENSE_DB_PATH`), idempotent migrations (`status`, `source`, `reference_id`), live Seattle 311 sync ([`backend/app/seattle_open_data.py`](backend/app/seattle_open_data.py)), and endpoints for health, stats, hazard CRUD, CSV export, confirmation toggle, and contact feedback.
+  - FastAPI v0.5 service ([`backend/app/main.py`](backend/app/main.py)) with SQLite local storage by default (`ROADSENSE_DB_PATH`), idempotent migrations (`status`, `source`, `reference_id`), live Seattle 311 sync ([`backend/app/seattle_open_data.py`](backend/app/seattle_open_data.py)), per-IP rate limiting + optional `ROADSENSE_ADMIN_TOKEN` guard ([`backend/app/security.py`](backend/app/security.py)), optional Resend/SMTP contact delivery ([`backend/app/email_service.py`](backend/app/email_service.py)), and in-memory photo hazard analysis ([`backend/app/hazard_analyzer.py`](backend/app/hazard_analyzer.py) — supports local **YOLO** `.pt` weights via `ROADSENSE_YOLO_MODEL` with bounding boxes, **Gemini Vision** via `GEMINI_API_KEY`, or Pillow heuristic fallback).
+  - Optional YOLO dependencies live in [`backend/requirements-yolo.txt`](backend/requirements-yolo.txt) so CI stays fast.
   - Reference PostgreSQL + PostGIS schema in [`backend/schema.sql`](backend/schema.sql).
+- **Deployment Ready:**
+  - Backend: [`backend/Dockerfile`](backend/Dockerfile) + [`render.yaml`](render.yaml) (persistent SQLite disk + health check).
+  - Frontend: [`vercel.json`](vercel.json) (Vite build + security headers).
 
 ## Planned (Not Yet Implemented)
 
 - PostgreSQL/PostGIS runtime adapter (schema SQL is included; default runtime uses SQLite).
-- Auth, rate limiting, and moderation for public multi-user deployments.
-- Email delivery (SMTP/Resend) for `/api/contact` (currently stored in DB).
-- YOLO / OpenCV photo-based hazard detection service.
+- Multi-user accounts and Redis-backed distributed rate limiting.
+- Trained YOLO/OpenCV detection model (photo endpoint currently uses Gemini Vision when `GEMINI_API_KEY` is set, or a local Pillow heuristic estimate).
 
 ## Quick Start (Frontend — Standalone Demo Mode)
 
@@ -71,12 +74,18 @@ Restart `npm run dev`. When `VITE_API_URL` is unset, the app runs purely in brow
 - `GET /api/hazards` (supports `category`, `severity`, `status`, `search`, `sort`)
 - `GET /api/hazards/{id}`
 - `GET /api/hazards/export` (formula-safe CSV matching active filters)
-- `POST /api/hazards`
-- `POST /api/hazards/sync` (pulls live Seattle 311 road hazard reports)
-- `PATCH /api/hazards/{id}`
+- `POST /api/hazards` (rate-limited: 20/min/IP)
+- `POST /api/hazards/sync` (pulls live Seattle 311 road hazard reports; 6/min/IP)
+- `POST /api/hazards/analyze-photo` (JPEG/PNG/WebP base64 in-memory analysis; 15/min/IP)
+- `PATCH /api/hazards/{id}` (edit report fields or toggle `Active`/`Resolved`)
 - `POST /api/hazards/{id}/confirm` (`{ "action": "confirm" | "unconfirm" }`)
-- `DELETE /api/hazards/{id}`
-- `POST /api/contact`
+- `DELETE /api/hazards/{id}` (protected by `X-Admin-Token` when `ROADSENSE_ADMIN_TOKEN` is set)
+- `POST /api/contact` (rate-limited: 10/min/IP; optional Resend/SMTP delivery)
+
+### Deploy
+
+- **Backend (Render / Docker):** Connect the repo using [`render.yaml`](render.yaml) (or build [`backend/Dockerfile`](backend/Dockerfile)), then set `CORS_ORIGINS`, optional `ROADSENSE_ADMIN_TOKEN`, `GEMINI_API_KEY`, and `RESEND_API_KEY` + `CONTACT_TO_EMAIL`.
+- **Frontend (Vercel):** Connect the repo (uses [`vercel.json`](vercel.json)) and set `VITE_API_URL` to your deployed backend URL.
 
 ### Backend Tests
 
