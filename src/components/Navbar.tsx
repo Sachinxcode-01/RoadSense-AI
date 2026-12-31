@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Menu, Moon, ShieldAlert, Sun, X } from 'lucide-react';
 
 export type PageId = 'home' | 'map' | 'how-it-works' | 'safety' | 'about' | 'privacy';
@@ -20,7 +20,46 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
 
 export function Navbar({ currentPage, onNavigate, theme, onToggleTheme }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const updateIndicator = useCallback(() => {
+    const activeBtn = btnRefs.current[currentPage];
+    const track = trackRef.current;
+    if (!activeBtn || !track || window.innerWidth <= 860) {
+      setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+    setIndicator({
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+      ready: true,
+    });
+  }, [currentPage]);
+
+  useLayoutEffect(() => {
+    updateIndicator();
+  }, [updateIndicator]);
+
+  useEffect(() => {
+    const onResize = () => updateIndicator();
+    const onScroll = () => setScrolled(window.scrollY > 14);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [updateIndicator]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -43,35 +82,37 @@ export function Navbar({ currentPage, onNavigate, theme, onToggleTheme }: Navbar
     theme === 'light' ? 'Switch to night-drive dark mode' : 'Switch to daylight mode';
 
   return (
-    <header className="navbar">
-      <div className="container navbar-inner">
+    <header className={`rs-navbar ${scrolled ? 'is-scrolled' : ''}`}>
+      <div className="container rs-navbar-inner">
         <a
           href="#home"
-          className="brand"
+          className="rs-brand"
           onClick={(e) => {
             e.preventDefault();
             handleNav('home');
           }}
         >
-          <span className="brand-mark" aria-hidden="true">
-            <ShieldAlert size={19} strokeWidth={2.2} />
+          <span className="rs-brand-mark" aria-hidden="true">
+            <ShieldAlert size={18} strokeWidth={2.3} />
           </span>
-          <span>RoadSense-AI</span>
+          <span className="rs-brand-word">RoadSense-AI</span>
         </a>
 
         <div className="mobile-controls">
           <button
             type="button"
-            className="icon-btn"
+            className="rs-icon-btn"
             aria-label={themeLabel}
             onClick={onToggleTheme}
           >
-            {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
+            <span className="rs-theme-icon" key={theme}>
+              {theme === 'light' ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
+            </span>
           </button>
           <button
             ref={menuBtnRef}
             type="button"
-            className="icon-btn"
+            className="rs-icon-btn"
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((prev) => !prev)}
@@ -80,31 +121,47 @@ export function Navbar({ currentPage, onNavigate, theme, onToggleTheme }: Navbar
           </button>
         </div>
 
-        <nav className={`nav-links ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => (
+        <nav className={`rs-nav-shell ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
+          <div className="rs-nav-track" ref={trackRef}>
+            <span
+              className={`rs-nav-indicator ${indicator.ready ? 'is-ready' : ''}`}
+              aria-hidden="true"
+              style={{
+                width: `${indicator.width}px`,
+                transform: `translateX(${indicator.left}px)`,
+              }}
+            />
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                ref={(el) => {
+                  btnRefs.current[item.id] = el;
+                }}
+                type="button"
+                className={`rs-nav-link ${currentPage === item.id ? 'active' : ''}`}
+                onClick={() => handleNav(item.id)}
+                aria-current={currentPage === item.id ? 'page' : undefined}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="rs-nav-actions">
             <button
-              key={item.id}
               type="button"
-              className={`nav-link ${currentPage === item.id ? 'active' : ''}`}
-              onClick={() => handleNav(item.id)}
-              aria-current={currentPage === item.id ? 'page' : undefined}
-            >
-              {item.label}
-            </button>
-          ))}
-          <div className="nav-actions">
-            <button
-              type="button"
-              className="icon-btn desktop-theme-btn"
+              className="rs-icon-btn desktop-theme-btn"
               aria-label={themeLabel}
               title={themeLabel}
               onClick={onToggleTheme}
             >
-              {theme === 'light' ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
+              <span className="rs-theme-icon" key={theme}>
+                {theme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
+              </span>
             </button>
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm rs-btn-sheen"
               onClick={() => handleNav('map')}
             >
               Report Hazard

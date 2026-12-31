@@ -19,6 +19,7 @@ import {
   HazardCategory,
   HazardReport,
   HazardSeverity,
+  HazardStatus,
   LatLng,
 } from '../data/demoHazards';
 import {
@@ -49,6 +50,7 @@ interface HazardMapPageProps {
     coords: LatLng;
   }) => Promise<HazardReport>;
   onConfirmHazard: (id: string) => Promise<void>;
+  onToggleStatus: (id: string, nextStatus: HazardStatus) => Promise<void>;
   onDeleteHazard: (id: string) => Promise<void>;
 }
 
@@ -66,6 +68,7 @@ export function HazardMapPage({
   onNotify,
   onAddHazard,
   onConfirmHazard,
+  onToggleStatus,
   onDeleteHazard,
 }: HazardMapPageProps) {
   const [categoryFilter, setCategoryFilter] = useState<'All' | HazardCategory>('All');
@@ -475,9 +478,14 @@ export function HazardMapPage({
                         {selectedHazard.location}
                       </h2>
                     </div>
-                    <span className={`badge ${getSeverityBadgeClass(selectedHazard.severity)}`}>
-                      {selectedHazard.severity}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {selectedHazard.status === 'Resolved' && (
+                        <span className="badge badge-resolved">Resolved</span>
+                      )}
+                      <span className={`badge ${getSeverityBadgeClass(selectedHazard.severity)}`}>
+                        {selectedHazard.severity}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="selected-meta tabular-nums">
@@ -504,6 +512,30 @@ export function HazardMapPage({
                       <ThumbsUp size={15} aria-hidden="true" />
                       {isSelectedConfirmed ? 'Confirmed' : 'Still Present'} (
                       <span className="tabular-nums">{selectedHazard.confirmations}</span>)
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        const nextStatus: HazardStatus =
+                          selectedHazard.status === 'Resolved' ? 'Active' : 'Resolved';
+                        void onToggleStatus(selectedHazard.id, nextStatus)
+                          .then(() =>
+                            onNotify(
+                              'success',
+                              nextStatus === 'Resolved'
+                                ? 'Marked report as resolved.'
+                                : 'Reopened hazard report.'
+                            )
+                          )
+                          .catch(() =>
+                            onNotify('error', 'Could not update hazard status.')
+                          );
+                      }}
+                    >
+                      <Check size={15} aria-hidden="true" />
+                      {selectedHazard.status === 'Resolved' ? 'Reopen' : 'Mark resolved'}
                     </button>
 
                     <button

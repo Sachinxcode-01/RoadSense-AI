@@ -1,5 +1,6 @@
 export type HazardCategory = 'Pothole' | 'Flooding' | 'Obstruction' | 'Poor Lighting';
 export type HazardSeverity = 'Low' | 'Moderate' | 'High';
+export type HazardStatus = 'Active' | 'Resolved';
 
 export interface LatLng {
   lat: number;
@@ -16,6 +17,7 @@ export interface HazardReport {
   confirmations: number;
   isDemo: boolean;
   coords: LatLng;
+  status?: HazardStatus;
 }
 
 export const DEFAULT_MAP_CENTER: LatLng = { lat: 47.6062, lng: -122.3321 };

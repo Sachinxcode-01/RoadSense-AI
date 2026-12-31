@@ -2,6 +2,7 @@ import {
   HazardCategory,
   HazardReport,
   HazardSeverity,
+  HazardStatus,
   LatLng,
 } from '../data/demoHazards';
 import { isValidHazardReport } from './hazards';
@@ -22,10 +23,30 @@ export interface CreateHazardPayload {
   coords: LatLng;
 }
 
+export interface UpdateHazardPayload {
+  location?: string;
+  category?: HazardCategory;
+  severity?: HazardSeverity;
+  note?: string;
+  status?: HazardStatus;
+}
+
+export interface ApiHealth {
+  status: string;
+  version?: string;
+  storage?: string;
+}
+
 export interface ContactPayload {
   name: string;
   email: string;
   message: string;
+}
+
+export async function fetchHealth(): Promise<ApiHealth> {
+  const res = await fetch(apiUrl('/api/health'));
+  if (!res.ok) throw new Error(`Health check failed (${res.status})`);
+  return (await res.json()) as ApiHealth;
 }
 
 export async function fetchHazards(): Promise<HazardReport[]> {
@@ -45,6 +66,21 @@ export async function createHazard(payload: CreateHazardPayload): Promise<Hazard
   if (!res.ok) throw new Error(`Failed to submit hazard (${res.status})`);
   const data: unknown = await res.json();
   if (!isValidHazardReport(data)) throw new Error('Invalid created hazard response');
+  return data;
+}
+
+export async function updateHazard(
+  id: string,
+  payload: UpdateHazardPayload
+): Promise<HazardReport> {
+  const res = await fetch(apiUrl(`/api/hazards/${encodeURIComponent(id)}`), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to update hazard (${res.status})`);
+  const data: unknown = await res.json();
+  if (!isValidHazardReport(data)) throw new Error('Invalid updated hazard response');
   return data;
 }
 
@@ -77,4 +113,8 @@ export async function sendContactFeedback(payload: ContactPayload): Promise<void
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`Failed to send feedback (${res.status})`);
+}
+
+export function getExportCsvUrl(): string {
+  return apiUrl('/api/hazards/export');
 }

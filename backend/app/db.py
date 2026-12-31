@@ -45,10 +45,22 @@ def init_db() -> None:
                 confirmations INTEGER NOT NULL,
                 is_demo INTEGER NOT NULL,
                 lat REAL NOT NULL,
-                lng REAL NOT NULL
+                lng REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Active'
             )
             """
         )
+
+        # Idempotent migration for existing SQLite databases created before status existed.
+        cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(hazards)").fetchall()
+        }
+        if "status" not in cols:
+            conn.execute(
+                "ALTER TABLE hazards ADD COLUMN status TEXT NOT NULL DEFAULT 'Active'"
+            )
+
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS contact_messages (
@@ -75,6 +87,7 @@ def init_db() -> None:
                     1,
                     47.6115,
                     -122.3418,
+                    "Active",
                 ),
                 (
                     "demo-2",
@@ -87,6 +100,7 @@ def init_db() -> None:
                     1,
                     47.6012,
                     -122.3264,
+                    "Active",
                 ),
                 (
                     "demo-3",
@@ -99,6 +113,7 @@ def init_db() -> None:
                     1,
                     47.6168,
                     -122.3205,
+                    "Active",
                 ),
                 (
                     "demo-4",
@@ -111,20 +126,22 @@ def init_db() -> None:
                     1,
                     47.5965,
                     -122.3372,
+                    "Active",
                 ),
             ]
             conn.executemany(
                 """
                 INSERT INTO hazards (
                     id, location, category, severity, note,
-                    reported_at, confirmations, is_demo, lat, lng
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reported_at, confirmations, is_demo, lat, lng, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 seed_rows,
             )
 
 
 def row_to_hazard(row: sqlite3.Row) -> dict[str, Any]:
+    keys = row.keys()
     return {
         "id": row["id"],
         "location": row["location"],
@@ -135,4 +152,5 @@ def row_to_hazard(row: sqlite3.Row) -> dict[str, Any]:
         "confirmations": row["confirmations"],
         "isDemo": bool(row["is_demo"]),
         "coords": {"lat": row["lat"], "lng": row["lng"]},
+        "status": row["status"] if "status" in keys and row["status"] else "Active",
     }

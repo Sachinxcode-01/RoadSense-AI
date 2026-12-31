@@ -1,71 +1,172 @@
-import { MapPin, Search, ThumbsUp } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Database,
+  Download,
+  MapPin,
+  Search,
+  ShieldAlert,
+  ThumbsUp,
+} from 'lucide-react';
 import { PageId } from '../components/Navbar';
+import { Reveal } from '../components/Reveal';
 
 interface HowItWorksPageProps {
   onNavigate: (page: PageId) => void;
 }
 
+const WORKFLOW = [
+  {
+    num: 1,
+    icon: Search,
+    title: 'Inspect & filter',
+    detail:
+      'Filter by Pothole, Flooding, Obstruction, or Poor Lighting, narrow by severity, search road names or notes, and sort by newest, confirmations, or severity.',
+    output: 'Synchronized list + map pins + live summary totals',
+  },
+  {
+    num: 2,
+    icon: MapPin,
+    title: 'Drop a pin when parked',
+    detail:
+      'Click empty map space or use optional on-demand geolocation to position a draft pin. Add location text, pick category and severity, and include a helpful note.',
+    output: 'Validated report saved to localStorage or POST /api/hazards',
+  },
+  {
+    num: 3,
+    icon: ThumbsUp,
+    title: 'Confirm or mark resolved',
+    detail:
+      'Verify active hazards with duplicate-safe confirmation toggles. When a hazard has been cleared, mark it Resolved (PATCH /api/hazards/{id}) or reopen if it returns.',
+    output: 'Accurate live verification counts and lifecycle status',
+  },
+  {
+    num: 4,
+    icon: Download,
+    title: 'Copy coords or export CSV',
+    detail:
+      'Copy exact latitude/longitude for trip planning apps or export visible reports to CSV with formula-injection protection—client-side or via GET /api/hazards/export.',
+    output: 'Portable RFC-compliant CSV dataset',
+  },
+];
+
+const SAFETY_RULES = [
+  'Check hazards and submit reports only before driving or when safely parked.',
+  'An empty map does not guarantee a hazard-free road—conditions change quickly.',
+  'Always follow official road signs, traffic laws, and local authority notices.',
+  'Avoid submitting personal or sensitive details inside public hazard notes.',
+];
+
 export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
+  const [selected, setSelected] = useState(1);
+  const current = WORKFLOW.find((s) => s.num === selected) ?? WORKFLOW[0];
+  const CurrentIcon = current.icon;
+
   return (
     <div className="container page-section">
-      <h1 className="page-title">How RoadSense-AI works</h1>
-      <p className="page-lead">
-        A straightforward pre-trip workflow designed so you can check road conditions and
-        contribute reports before getting behind the wheel.
-      </p>
-
-      <div className="workflow-list">
-        <div className="workflow-step">
-          <span className="editorial-icon" aria-hidden="true">
-            <Search size={19} />
-          </span>
-          <h2>Browse &amp; filter</h2>
-          <p>
-            Open the Hazard Map to view recent reports filtered by category, severity, or
-            street name—sorted by recency, confirmations, or severity.
-          </p>
-        </div>
-
-        <div className="workflow-step">
-          <span className="editorial-icon" aria-hidden="true">
-            <MapPin size={19} />
-          </span>
-          <h2>Pin &amp; report</h2>
-          <p>
-            When safely parked, click the map or use your location to drop a pin, pick a
-            category and severity, and add a short note for other drivers.
-          </p>
-        </div>
-
-        <div className="workflow-step">
-          <span className="editorial-icon" aria-hidden="true">
-            <ThumbsUp size={19} />
-          </span>
-          <h2>Confirm &amp; export</h2>
-          <p>
-            Mark hazards still present (one vote per report), copy coordinates for your
-            navigation app, or export visible reports to CSV.
-          </p>
-        </div>
+      <div className="rs-section-header">
+        <h1 className="page-title">How RoadSense-AI works</h1>
+        <p className="page-lead">
+          A clear, distraction-free procedure connecting pre-trip checking, parked
+          reporting, community verification, and FastAPI persistence.
+        </p>
       </div>
 
-      <div className="surface-muted">
-        <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.45rem' }}>
-          Planned next (not yet active)
-        </h2>
-        <p style={{ color: 'var(--text-secondary)', margin: '0 0 1.25rem', maxWidth: '64ch' }}>
-          Photo-based hazard detection (YOLO/OpenCV), a PostgreSQL/PostGIS runtime adapter,
-          user accounts with moderation, and email delivery for feedback are on the roadmap.
-          This build uses SQLite when the FastAPI backend is connected and{' '}
-          <code>localStorage</code> in standalone Demo Mode.
-        </p>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={() => onNavigate('map')}
-        >
-          Open Hazard Map
-        </button>
+      <Reveal>
+        <div className="rs-stepper-layout" style={{ marginBottom: '2.75rem' }}>
+          <div className="rs-step-tabs" role="tablist" aria-label="Workflow steps">
+            {WORKFLOW.map((step) => {
+              const StepIcon = step.icon;
+              return (
+                <button
+                  key={step.num}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected === step.num}
+                  className={`rs-step-tab ${selected === step.num ? 'active' : ''}`}
+                  onClick={() => setSelected(step.num)}
+                >
+                  <span className="rs-step-num">{step.num}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span className="rs-step-tab-title">{step.title}</span>
+                    <span className="rs-step-tab-sub">{step.output}</span>
+                  </span>
+                  <StepIcon size={16} style={{ opacity: 0.65, flexShrink: 0 }} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rs-step-detail" key={current.num} role="tabpanel">
+            <span className="rs-bento-icon" style={{ marginBottom: '0.9rem' }} aria-hidden="true">
+              <CurrentIcon size={20} />
+            </span>
+            <h2 style={{ fontSize: '1.35rem', margin: '0 0 0.6rem' }}>
+              {current.num}. {current.title}
+            </h2>
+            <p style={{ margin: '0 0 1.25rem', color: 'var(--text-secondary)', lineHeight: 1.62 }}>
+              {current.detail}
+            </p>
+            <div className="rs-meta-tile" style={{ marginBottom: '1.25rem' }}>
+              <span className="rs-meta-tile-label">Outcome</span>
+              <span className="rs-meta-tile-value">{current.output}</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm rs-btn-sheen"
+              onClick={() => onNavigate('map')}
+            >
+              Open Hazard Map
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </Reveal>
+
+      <div className="landing-split">
+        <Reveal delay={40}>
+          <div className="rs-bento-card" style={{ height: '100%' }}>
+            <span className="rs-bento-icon info" aria-hidden="true">
+              <Database size={20} />
+            </span>
+            <h2 style={{ fontSize: '1.2rem', margin: 0 }}>
+              Storage &amp; roadmap transparency
+            </h2>
+            <p>
+              Standalone Demo Mode stores reports locally in <code>localStorage</code>.
+              Connecting the FastAPI v0.3 backend via <code>VITE_API_URL</code> enables
+              shared SQLite persistence, server-side filters, <code>/api/stats</code>,
+              status updates, and CSV exports.
+            </p>
+            <p>
+              Photo-based detection (YOLO/OpenCV), a PostgreSQL/PostGIS runtime adapter,
+              user accounts with moderation, and SMTP email delivery are planned next and
+              are not active in this build.
+            </p>
+          </div>
+        </Reveal>
+
+        <Reveal delay={90}>
+          <div className="rs-bento-card" style={{ height: '100%' }}>
+            <span className="rs-bento-icon warn" aria-hidden="true">
+              <ShieldAlert size={20} />
+            </span>
+            <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Safety boundaries</h2>
+            <ul className="rs-feature-bullets">
+              {SAFETY_RULES.map((rule) => (
+                <li key={rule} className="rs-feature-bullet">
+                  <CheckCircle2
+                    size={16}
+                    style={{ flexShrink: 0, color: 'var(--safe)', marginTop: 2 }}
+                    aria-hidden="true"
+                  />
+                  <span>{rule}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Reveal>
       </div>
     </div>
   );

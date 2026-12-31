@@ -1,17 +1,24 @@
+import csv
+import io
 import os
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .db import get_connection, init_db, row_to_hazard
 
 HazardCategory = Literal["Pothole", "Flooding", "Obstruction", "Poor Lighting"]
 HazardSeverity = Literal["Low", "Moderate", "High"]
+HazardStatus = Literal["Active", "Resolved"]
+SortBy = Literal["newest", "confirmations", "severity"]
+
+SEVERITY_RANK = {"High": 3, "Moderate": 2, "Low": 1}
 
 
 class LatLng(BaseModel):
@@ -25,6 +32,14 @@ class HazardCreate(BaseModel):
     severity: HazardSeverity
     note: str = Field(default="No additional notes provided.", max_length=1000)
     coords: LatLng
+
+
+class HazardUpdate(BaseModel):
+    location: str | None = Field(default=None, min_length=1, max_length=200)
+    category: HazardCategory | None = None
+    severity: HazardSeverity | None = None
+    note: str | None = Field(default=None, max_length=1000)
+    status: HazardStatus | None = None
 
 
 class ConfirmAction(BaseModel):
@@ -43,32 +58,210 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="RoadSense-AI API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="RoadSense-AI API", version="0.3.0", lifespan=lifespan)
 
-raw_origins = os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+raw_origins = os.environ.get(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+)
 cors_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
 
 
+def _csv_safe(value: object) -> str:
+    text = str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
+def _query_hazards(
+    category: HazardCategory | None = None,
+    severity: HazardSeverity | None = None,
+    hazard_status: HazardStatus | None = None,
+    search: str | None = None,
+    sort: SortBy = "newest",
+) -> list[dict]:
+    clauses: list[str] = []
+    params: list[object] = []
+
+    if category:
+        clauses.append("category = ?")
+        params.append(category)
+    if severity:
+        clauses.append("severity = ?")
+        params.append(severity)
+    if hazard_status:
+        clauses.append("status = ?")
+        params.append(hazard_status)
+    if search and search.strip():
+        like = f"%{search.strip().lower()}%"
+        clauses.append("(LOWER(location) LIKE ? OR LOWER(category) LIKE ? OR LOWER(note) LIKE ?)")
+        params.extend([like, like, like])
+
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM hazards {where} ORDER BY reported_at DESC",
+            params,
+        ).fetchall()
+
+    items = [row_to_hazard(row) for row in rows]
+    if sort == "confirmations":
+        items.sort(key=lambda h: h["confirmations"], reverse=True)
+    elif sort == "severity":
+        items.sort(key=lambda h: SEVERITY_RANK.get(h["severity"], 0), reverse=True)
+    return items
+
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": "0.3.0", "storage": "sqlite"}
+
+
+@app.get("/api/stats")
+def stats() -> dict:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM hazards").fetchall()
+        contact_count = conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0]
+
+    hazards = [row_to_hazard(row) for row in rows]
+    by_category: dict[str, int] = {
+        "Pothole": 0,
+        "Flooding": 0,
+        "Obstruction": 0,
+        "Poor Lighting": 0,
+    }
+    high_count = 0
+    moderate_count = 0
+    low_count = 0
+    active_count = 0
+    resolved_count = 0
+    total_confirmations = 0
+
+    for h in hazards:
+        by_category[h["category"]] = by_category.get(h["category"], 0) + 1
+        total_confirmations += h["confirmations"]
+        if h["severity"] == "High":
+            high_count += 1
+        elif h["severity"] == "Moderate":
+            moderate_count += 1
+        else:
+            low_count += 1
+        if h["status"] == "Resolved":
+            resolved_count += 1
+        else:
+            active_count += 1
+
+    top_category = (
+        max(by_category.items(), key=lambda pair: pair[1])[0]
+        if hazards
+        else None
+    )
+
+    return {
+        "total": len(hazards),
+        "activeCount": active_count,
+        "resolvedCount": resolved_count,
+        "highCount": high_count,
+        "moderateCount": moderate_count,
+        "lowCount": low_count,
+        "totalConfirmations": total_confirmations,
+        "byCategory": by_category,
+        "topCategory": top_category,
+        "contactMessagesCount": contact_count,
+    }
 
 
 @app.get("/api/hazards")
-def list_hazards() -> list[dict]:
+def list_hazards(
+    category: HazardCategory | None = Query(default=None),
+    severity: HazardSeverity | None = Query(default=None),
+    hazard_status: HazardStatus | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, max_length=120),
+    sort: SortBy = Query(default="newest"),
+) -> list[dict]:
+    return _query_hazards(
+        category=category,
+        severity=severity,
+        hazard_status=hazard_status,
+        search=search,
+        sort=sort,
+    )
+
+
+@app.get("/api/hazards/export")
+def export_hazards_csv(
+    category: HazardCategory | None = Query(default=None),
+    severity: HazardSeverity | None = Query(default=None),
+    hazard_status: HazardStatus | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, max_length=120),
+    sort: SortBy = Query(default="newest"),
+) -> Response:
+    hazards = _query_hazards(
+        category=category,
+        severity=severity,
+        hazard_status=hazard_status,
+        search=search,
+        sort=sort,
+    )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "ID",
+            "Location",
+            "Category",
+            "Severity",
+            "Status",
+            "Confirmations",
+            "Latitude",
+            "Longitude",
+            "Reported At",
+            "Note",
+            "Source",
+        ]
+    )
+    for h in hazards:
+        writer.writerow(
+            [
+                _csv_safe(h["id"]),
+                _csv_safe(h["location"]),
+                _csv_safe(h["category"]),
+                _csv_safe(h["severity"]),
+                _csv_safe(h["status"]),
+                h["confirmations"],
+                h["coords"]["lat"],
+                h["coords"]["lng"],
+                _csv_safe(h["reportedAt"]),
+                _csv_safe(h["note"]),
+                "Demo" if h["isDemo"] else "User",
+            ]
+        )
+
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="roadsense-hazards.csv"'},
+    )
+
+
+@app.get("/api/hazards/{hazard_id}")
+def get_hazard(hazard_id: str) -> dict:
     with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM hazards ORDER BY reported_at DESC"
-        ).fetchall()
-    return [row_to_hazard(row) for row in rows]
+        row = conn.execute(
+            "SELECT * FROM hazards WHERE id = ?", (hazard_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Hazard not found.")
+    return row_to_hazard(row)
 
 
 @app.post("/api/hazards", status_code=status.HTTP_201_CREATED)
@@ -89,8 +282,8 @@ def create_hazard(payload: HazardCreate) -> dict:
             """
             INSERT INTO hazards (
                 id, location, category, severity, note,
-                reported_at, confirmations, is_demo, lat, lng
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                reported_at, confirmations, is_demo, lat, lng, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 hazard_id,
@@ -103,12 +296,60 @@ def create_hazard(payload: HazardCreate) -> dict:
                 0,
                 payload.coords.lat,
                 payload.coords.lng,
+                "Active",
             ),
         )
         row = conn.execute(
             "SELECT * FROM hazards WHERE id = ?", (hazard_id,)
         ).fetchone()
     return row_to_hazard(row)
+
+
+@app.patch("/api/hazards/{hazard_id}")
+def update_hazard(hazard_id: str, payload: HazardUpdate) -> dict:
+    updates: list[str] = []
+    params: list[object] = []
+
+    if payload.location is not None:
+        trimmed = payload.location.strip()
+        if not trimmed:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Location must not be blank.",
+            )
+        updates.append("location = ?")
+        params.append(trimmed)
+    if payload.category is not None:
+        updates.append("category = ?")
+        params.append(payload.category)
+    if payload.severity is not None:
+        updates.append("severity = ?")
+        params.append(payload.severity)
+    if payload.note is not None:
+        updates.append("note = ?")
+        params.append(payload.note.strip() or "No additional notes provided.")
+    if payload.status is not None:
+        updates.append("status = ?")
+        params.append(payload.status)
+
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields provided to update.")
+
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM hazards WHERE id = ?", (hazard_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Hazard not found.")
+        params.append(hazard_id)
+        conn.execute(
+            f"UPDATE hazards SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+        updated = conn.execute(
+            "SELECT * FROM hazards WHERE id = ?", (hazard_id,)
+        ).fetchone()
+    return row_to_hazard(updated)
 
 
 @app.post("/api/hazards/{hazard_id}/confirm")

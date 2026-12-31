@@ -7,14 +7,17 @@ import {
   HazardCategory,
   HazardReport,
   HazardSeverity,
+  HazardStatus,
   LatLng,
 } from './data/demoHazards';
 import {
   createHazard,
   deleteHazard,
   fetchHazards,
+  fetchHealth,
   isApiConfigured,
   setHazardConfirmation,
+  updateHazard,
 } from './lib/api';
 import {
   CONFIRMED_STORAGE_KEY,
@@ -104,6 +107,7 @@ export function App() {
   );
   const [isLoading, setIsLoading] = useState(isApiConfigured);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [apiVersion, setApiVersion] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastIdRef = useRef(1);
 
@@ -149,6 +153,13 @@ export function App() {
         if (!active) return;
         setHazards(data);
         setApiError(null);
+        fetchHealth()
+          .then((h) => {
+            if (active && h.version) setApiVersion(h.version);
+          })
+          .catch(() => {
+            // Version badge is optional.
+          });
       })
       .catch(() => {
         if (!active) return;
@@ -289,6 +300,20 @@ export function App() {
     setConfirmedIds((prev) => prev.filter((item) => item !== id));
   };
 
+  const handleToggleHazardStatus = async (
+    id: string,
+    nextStatus: HazardStatus
+  ): Promise<void> => {
+    if (isApiConfigured && !apiError) {
+      const updated = await updateHazard(id, { status: nextStatus });
+      setHazards((prev) => prev.map((h) => (h.id === id ? updated : h)));
+      return;
+    }
+    setHazards((prev) =>
+      prev.map((h) => (h.id === id ? { ...h, status: nextStatus } : h))
+    );
+  };
+
   const liveBackendActive = isApiConfigured && !apiError;
 
   return (
@@ -325,46 +350,50 @@ export function App() {
       />
 
       <main id="main-content" className="app-main">
-        {currentPage === 'home' && (
-          <HomePage
-            hazards={hazards}
-            apiMode={liveBackendActive}
-            isLoading={isLoading}
-            onNavigate={handleNavigate}
-            onInspectHazard={handleInspectHazard}
-          />
-        )}
-        {currentPage === 'map' && (
-          <HazardMapPage
-            hazards={hazards}
-            confirmedIds={confirmedIds}
-            isLoading={isLoading}
-            apiMode={liveBackendActive}
-            apiError={apiError}
-            initialSelectedId={selectedFromHome}
-            onNotify={notify}
-            onAddHazard={handleAddHazard}
-            onConfirmHazard={handleConfirmHazard}
-            onDeleteHazard={handleDeleteHazard}
-          />
-        )}
-        {currentPage === 'how-it-works' && (
-          <HowItWorksPage onNavigate={handleNavigate} />
-        )}
-        {currentPage === 'safety' && <SafetyPage />}
-        {currentPage === 'about' && (
-          <AboutContactPage apiMode={liveBackendActive} onNotify={notify} />
-        )}
-        {currentPage === 'privacy' && (
-          <PrivacyPage
-            hazards={hazards}
-            apiMode={liveBackendActive}
-            consent={consent}
-            onUpdateConsent={handleUpdateConsent}
-            onClearLocalData={handleClearLocalData}
-            onNotify={notify}
-          />
-        )}
+        <div className="rs-page-stage" key={currentPage}>
+          {currentPage === 'home' && (
+            <HomePage
+              hazards={hazards}
+              apiMode={liveBackendActive}
+              apiVersion={apiVersion}
+              isLoading={isLoading}
+              onNavigate={handleNavigate}
+              onInspectHazard={handleInspectHazard}
+            />
+          )}
+          {currentPage === 'map' && (
+            <HazardMapPage
+              hazards={hazards}
+              confirmedIds={confirmedIds}
+              isLoading={isLoading}
+              apiMode={liveBackendActive}
+              apiError={apiError}
+              initialSelectedId={selectedFromHome}
+              onNotify={notify}
+              onAddHazard={handleAddHazard}
+              onConfirmHazard={handleConfirmHazard}
+              onToggleStatus={handleToggleHazardStatus}
+              onDeleteHazard={handleDeleteHazard}
+            />
+          )}
+          {currentPage === 'how-it-works' && (
+            <HowItWorksPage onNavigate={handleNavigate} />
+          )}
+          {currentPage === 'safety' && <SafetyPage />}
+          {currentPage === 'about' && (
+            <AboutContactPage apiMode={liveBackendActive} onNotify={notify} />
+          )}
+          {currentPage === 'privacy' && (
+            <PrivacyPage
+              hazards={hazards}
+              apiMode={liveBackendActive}
+              consent={consent}
+              onUpdateConsent={handleUpdateConsent}
+              onClearLocalData={handleClearLocalData}
+              onNotify={notify}
+            />
+          )}
+        </div>
       </main>
 
       <Footer onNavigate={handleNavigate} />
