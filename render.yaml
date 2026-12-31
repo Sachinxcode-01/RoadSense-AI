@@ -10,7 +10,11 @@ services:
         sync: false
       - key: ROADSENSE_DB_PATH
         value: /data/roadsense.db
+      - key: DATABASE_URL
+        sync: false
       - key: ROADSENSE_ADMIN_TOKEN
+        sync: false
+      - key: ROADSENSE_YOLO_MODEL
         sync: false
       - key: GEMINI_API_KEY
         sync: false

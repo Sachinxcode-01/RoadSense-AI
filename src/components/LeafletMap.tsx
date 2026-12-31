@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { Maximize2 } from 'lucide-react';
 import { DEFAULT_MAP_CENTER, HazardCategory, HazardReport, LatLng } from '../data/demoHazards';
 import { getSeverityColor, roundCoord } from '../lib/hazards';
+import { RoutePlan } from '../lib/route';
 import { getHazardPinSvg } from './HazardIcon';
 
 interface LeafletMapProps {
@@ -11,6 +12,8 @@ interface LeafletMapProps {
   selectedId: string | null;
   draftCoords: LatLng | null;
   focusCoords: LatLng | null;
+  routePlan?: RoutePlan | null;
+  corridorHazardIds?: Set<string>;
   onSelectHazard: (id: string) => void;
   onPlaceDraftPin: (coords: LatLng) => void;
 }
@@ -19,13 +22,16 @@ function createPinIcon(
   color: string,
   category: HazardCategory | null,
   isSelected: boolean,
-  isDraft = false
+  isDraft = false,
+  inCorridor = false
 ): L.DivIcon {
-  const size = isDraft ? 28 : isSelected ? 36 : 30;
+  const size = isDraft ? 28 : isSelected ? 36 : inCorridor ? 34 : 30;
   const border = isDraft
     ? '2px dashed #ffffff'
     : isSelected
     ? '3px solid #141b1e'
+    : inCorridor
+    ? '3px solid #2dd4bf'
     : '2px solid #ffffff';
 
   const inner =
@@ -53,12 +59,15 @@ export function LeafletMap({
   selectedId,
   draftCoords,
   focusCoords,
+  routePlan = null,
+  corridorHazardIds,
   onSelectHazard,
   onPlaceDraftPin,
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const draftLayerRef = useRef<L.LayerGroup | null>(null);
   const onPlaceDraftPinRef = useRef(onPlaceDraftPin);
   const onSelectHazardRef = useRef(onSelectHazard);
@@ -80,6 +89,7 @@ export function LeafletMap({
       maxZoom: 19,
     }).addTo(map);
 
+    const routeLayer = L.layerGroup().addTo(map);
     const markerLayer = L.layerGroup().addTo(map);
     const draftLayer = L.layerGroup().addTo(map);
 
@@ -91,12 +101,14 @@ export function LeafletMap({
     });
 
     mapRef.current = map;
+    routeLayerRef.current = routeLayer;
     markerLayerRef.current = markerLayer;
     draftLayerRef.current = draftLayer;
 
     return () => {
       map.remove();
       mapRef.current = null;
+      routeLayerRef.current = null;
       markerLayerRef.current = null;
       draftLayerRef.current = null;
     };
@@ -109,11 +121,12 @@ export function LeafletMap({
 
     for (const h of hazards) {
       const isSelected = h.id === selectedId;
+      const inCorridor = Boolean(corridorHazardIds?.has(h.id));
       const marker = L.marker([h.coords.lat, h.coords.lng], {
-        icon: createPinIcon(getSeverityColor(h.severity), h.category, isSelected),
+        icon: createPinIcon(getSeverityColor(h.severity), h.category, isSelected, false, inCorridor),
         title: `${h.category} at ${h.location} (${h.severity} severity)`,
         alt: `${h.category} at ${h.location} (${h.severity} severity)`,
-        zIndexOffset: isSelected ? 1000 : 0,
+        zIndexOffset: isSelected ? 1000 : inCorridor ? 500 : 0,
       });
 
       marker.on('click', (e) => {
@@ -123,7 +136,49 @@ export function LeafletMap({
 
       marker.addTo(layer);
     }
-  }, [hazards, selectedId]);
+  }, [hazards, selectedId, corridorHazardIds]);
+
+  useEffect(() => {
+    const layer = routeLayerRef.current;
+    const map = mapRef.current;
+    if (!layer || !map) return;
+    layer.clearLayers();
+    if (!routePlan || routePlan.coordinates.length < 2) return;
+
+    const latLngs: L.LatLngExpression[] = routePlan.coordinates.map((pt) => [pt.lat, pt.lng]);
+    L.polyline(latLngs, {
+      color: '#0ea5e9',
+      weight: 5,
+      opacity: 0.85,
+      lineCap: 'round',
+      lineJoin: 'round',
+    }).addTo(layer);
+
+    const endpointIcon = (label: string, bg: string) =>
+      L.divIcon({
+        className: 'roadsense-pin-wrapper',
+        html: `<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:999px;background:${bg};color:#fff;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${label}</span>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+
+    L.marker([routePlan.start.lat, routePlan.start.lng], {
+      icon: endpointIcon('A', '#0f766e'),
+      title: `Start: ${routePlan.startLabel}`,
+      interactive: false,
+      zIndexOffset: 900,
+    }).addTo(layer);
+
+    L.marker([routePlan.end.lat, routePlan.end.lng], {
+      icon: endpointIcon('B', '#1d4ed8'),
+      title: `Destination: ${routePlan.endLabel}`,
+      interactive: false,
+      zIndexOffset: 900,
+    }).addTo(layer);
+
+    const bounds = L.latLngBounds(latLngs);
+    map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15, animate: true });
+  }, [routePlan]);
 
   useEffect(() => {
     const layer = draftLayerRef.current;

@@ -11,13 +11,14 @@ import {
   REAL_SEATTLE_HAZARDS,
 } from './data/demoHazards';
 import {
+  CityKey,
   SyncHazardsResult,
   UpdateHazardPayload,
   createHazard,
   deleteHazard,
   fetchHazards,
   fetchHealth,
-  fetchLiveSeattle311,
+  fetchLiveCity311,
   isApiConfigured,
   setHazardConfirmation,
   syncHazards,
@@ -325,15 +326,15 @@ export function App() {
     nextStatus: HazardStatus
   ): Promise<void> => handleUpdateHazard(id, { status: nextStatus });
 
-  const handleSyncLive = async (): Promise<SyncHazardsResult> => {
+  const handleSyncLive = async (city: CityKey = 'seattle'): Promise<SyncHazardsResult> => {
     if (isApiConfigured && !apiError) {
-      const result = await syncHazards(40);
+      const result = await syncHazards(40, city);
       const refreshed = await fetchHazards();
       setHazards(refreshed);
       return result;
     }
 
-    const liveItems = await fetchLiveSeattle311(40);
+    const liveItems = await fetchLiveCity311(city, 40);
     let inserted = 0;
     let updated = 0;
     setHazards((prev) => {
@@ -356,10 +357,11 @@ export function App() {
       );
     });
     return {
+      city,
       synced: liveItems.length,
       inserted,
       updated,
-      source: 'seattle-311',
+      source: `${city}-311`,
       fetchedAt: new Date().toISOString(),
     };
   };

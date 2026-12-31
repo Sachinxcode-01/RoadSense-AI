@@ -1,19 +1,24 @@
 import base64
 import io
 import os
+import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
 try:
     from fastapi.testclient import TestClient
     from PIL import Image
+    from backend.app.civic_open_data import CITIES, normalize_city_record
     from backend.app.main import app
     from backend.app.seattle_open_data import normalize_seattle_record
     from backend.app.security import rate_limiter
 except ImportError:
     TestClient = None  # type: ignore[assignment]
     Image = None  # type: ignore[assignment]
+    CITIES = {}
+    normalize_city_record = None  # type: ignore[assignment]
     app = None
     normalize_seattle_record = None  # type: ignore[assignment]
     rate_limiter = None  # type: ignore[assignment]
@@ -41,7 +46,8 @@ class RoadSenseApiTests(unittest.TestCase):
     def test_health_and_crud_lifecycle(self) -> None:
         health = self.client.get("/api/health").json()
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "0.5.0")
+        self.assertEqual(health["version"], "0.6.0")
+        self.assertEqual(health["storage"], "sqlite")
 
         initial = self.client.get("/api/hazards")
         self.assertEqual(initial.status_code, 200)
@@ -162,13 +168,13 @@ class RoadSenseApiTests(unittest.TestCase):
         )
         self.assertIsNone(bad_coords)
 
-        with patch("backend.app.main.fetch_seattle_hazards", return_value=[normalized]):
-            first = self.client.post("/api/hazards/sync?limit=4")
+        with patch("backend.app.main.fetch_city_hazards", return_value=[normalized]):
+            first = self.client.post("/api/hazards/sync?city=seattle&limit=4")
             self.assertEqual(first.status_code, 200)
             self.assertEqual(first.json()["inserted"], 1)
             self.assertEqual(first.json()["updated"], 0)
 
-            second = self.client.post("/api/hazards/sync?limit=4")
+            second = self.client.post("/api/hazards/sync?city=seattle&limit=4")
             self.assertEqual(second.status_code, 200)
             self.assertEqual(second.json()["inserted"], 0)
             self.assertEqual(second.json()["updated"], 1)
@@ -176,6 +182,126 @@ class RoadSenseApiTests(unittest.TestCase):
         fetched = self.client.get("/api/hazards/seattle-26-99999999")
         self.assertEqual(fetched.status_code, 200)
         self.assertEqual(fetched.json()["referenceId"], "26-99999999")
+
+    def test_multicity_radius_and_yolo_mock_inference(self) -> None:
+        cities = self.client.get("/api/cities")
+        self.assertEqual(cities.status_code, 200)
+        keys = {c["key"] for c in cities.json()}
+        self.assertEqual(keys, {"seattle", "sf", "chicago", "nyc"})
+
+        self.assertEqual(self.client.post("/api/hazards/sync?city=atlantis").status_code, 422)
+
+        assert normalize_city_record is not None
+        sf_item = normalize_city_record(
+            {
+                "service_request_id": "2020001",
+                "service_name": "Street Defect",
+                "service_subtype": "pothole",
+                "agency_responsible": "DPW",
+                "requested_datetime": "2026-12-30T12:00:00.000",
+                "status_description": "Open",
+                "address": "298 LATHROP AVE, Virtual, SAN FRANCISCO, CA 94134, US",
+                "lat": "37.7106",
+                "long": "-122.3996",
+                "neighborhoods_sffind_boundaries": "Little Hollywood",
+            },
+            CITIES["sf"],
+            "Pothole",
+        )
+        self.assertIsNotNone(sf_item)
+        assert sf_item is not None
+        self.assertEqual(sf_item["source"], "sf-311")
+        self.assertEqual(sf_item["location"], "298 Lathrop Ave")
+
+        nyc_item = normalize_city_record(
+            {
+                "unique_key": "71635556",
+                "complaint_type": "Street Condition",
+                "descriptor": "Pothole",
+                "agency_name": "DOT",
+                "created_date": "2026-12-30T03:04:35.000",
+                "status": "Open",
+                "incident_address": "",
+                "intersection_street_1": "48 STREET",
+                "intersection_street_2": "MASPETH AVENUE",
+                "latitude": "40.7231",
+                "longitude": "-73.9213",
+                "borough": "QUEENS",
+            },
+            CITIES["nyc"],
+            "Pothole",
+        )
+        self.assertIsNotNone(nyc_item)
+        assert nyc_item is not None
+        self.assertEqual(nyc_item["source"], "nyc-311")
+        self.assertEqual(nyc_item["location"], "48 Street & Maspeth Avenue")
+
+        # Spatial radius filter validation and Haversine filtering on SQLite.
+        self.assertEqual(self.client.get("/api/hazards?lat=47.61").status_code, 422)
+        near = self.client.get("/api/hazards?lat=47.6062&lng=-122.3321&radiusKm=5")
+        self.assertEqual(near.status_code, 200)
+        near_items = near.json()
+        self.assertGreater(len(near_items), 0)
+        self.assertTrue(all(h["distanceKm"] <= 5.0 for h in near_items))
+
+        # End-to-end mocked ultralytics YOLO bounding-box inference check.
+        class _Scalar:
+            def __init__(self, value: float) -> None:
+                self._value = value
+
+            def item(self) -> float:
+                return self._value
+
+        class _Coords:
+            def __init__(self, values: list[float]) -> None:
+                self._values = values
+
+            def tolist(self) -> list[float]:
+                return self._values
+
+        class _FakeBox:
+            cls = [_Scalar(0)]
+            conf = [_Scalar(0.87)]
+            xyxy = [_Coords([10.0, 20.0, 50.0, 60.0])]
+
+        class _FakeResult:
+            names = {0: "D40 pothole"}
+            boxes = [_FakeBox()]
+
+        class _FakeYOLO:
+            def __init__(self, _path: str) -> None:
+                pass
+
+            def predict(self, **_kwargs: object) -> list[_FakeResult]:
+                return [_FakeResult()]
+
+        fake_mod = types.SimpleNamespace(YOLO=_FakeYOLO)
+        assert Image is not None
+        buf = io.BytesIO()
+        Image.new("RGB", (100, 100), (120, 120, 120)).save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        with tempfile.NamedTemporaryFile(suffix=".pt", delete=False) as tmp_model:
+            model_path = tmp_model.name
+        try:
+            with patch.dict(sys.modules, {"ultralytics": fake_mod}):
+                with patch.dict(os.environ, {"ROADSENSE_YOLO_MODEL": model_path}):
+                    res = self.client.post(
+                        "/api/hazards/analyze-photo",
+                        json={"imageBase64": b64, "mimeType": "image/png"},
+                    )
+                    self.assertEqual(res.status_code, 200)
+                    data = res.json()
+                    self.assertEqual(data["provider"], "yolo")
+                    self.assertEqual(data["category"], "Pothole")
+                    self.assertEqual(data["severity"], "High")
+                    self.assertEqual(len(data["detections"]), 1)
+                    self.assertEqual(
+                        data["detections"][0]["box"],
+                        {"x": 0.1, "y": 0.2, "w": 0.4, "h": 0.4},
+                    )
+        finally:
+            os.unlink(model_path)
 
     def test_admin_guard_rate_limit_and_photo_analysis(self) -> None:
         created = self.client.post(

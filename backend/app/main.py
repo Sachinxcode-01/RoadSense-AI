@@ -12,10 +12,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .db import get_connection, init_db, row_to_hazard, upsert_hazards
+from .civic_open_data import CITIES, fetch_city_hazards, list_supported_cities
+from .db import (
+    get_connection,
+    get_storage_name,
+    haversine_km,
+    init_db,
+    is_postgres,
+    row_to_hazard,
+    upsert_hazards,
+)
 from .email_service import deliver_contact_email
 from .hazard_analyzer import analyze_hazard_photo
-from .seattle_open_data import SEATTLE_311_SOURCE, fetch_seattle_hazards
 from .security import enforce_rate_limit, require_admin_if_configured
 
 HazardCategory = Literal["Pothole", "Flooding", "Obstruction", "Poor Lighting"]
@@ -68,7 +76,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="RoadSense-AI API", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="RoadSense-AI API", version="0.6.0", lifespan=lifespan)
 
 raw_origins = os.environ.get(
     "CORS_ORIGINS",
@@ -98,6 +106,9 @@ def _query_hazards(
     hazard_status: HazardStatus | None = None,
     search: str | None = None,
     sort: SortBy = "newest",
+    lat: float | None = None,
+    lng: float | None = None,
+    radius_km: float | None = None,
 ) -> list[dict]:
     clauses: list[str] = []
     params: list[object] = []
@@ -116,18 +127,49 @@ def _query_hazards(
         clauses.append("(LOWER(location) LIKE ? OR LOWER(category) LIKE ? OR LOWER(note) LIKE ?)")
         params.extend([like, like, like])
 
+    use_postgis_radius = (
+        is_postgres()
+        and lat is not None
+        and lng is not None
+        and radius_km is not None
+    )
+    select_extra = ""
+    if use_postgis_radius:
+        select_extra = (
+            ", ST_Distance(geom, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography) / 1000.0 "
+            "AS distance_km"
+        )
+        clauses.append(
+            "ST_DWithin(geom, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)"
+        )
+        select_params: list[object] = [lng, lat]
+        params.extend([lng, lat, radius_km * 1000.0])
+    else:
+        select_params = []
+
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     with get_connection() as conn:
         rows = conn.execute(
-            f"SELECT * FROM hazards {where} ORDER BY reported_at DESC",
-            params,
+            f"SELECT *{select_extra} FROM hazards {where} ORDER BY reported_at DESC",
+            [*select_params, *params],
         ).fetchall()
 
     items = [row_to_hazard(row) for row in rows]
+    if not use_postgis_radius and lat is not None and lng is not None and radius_km is not None:
+        in_radius: list[dict] = []
+        for item in items:
+            dist = haversine_km(lat, lng, item["coords"]["lat"], item["coords"]["lng"])
+            if dist <= radius_km:
+                item["distanceKm"] = round(dist, 2)
+                in_radius.append(item)
+        items = in_radius
+
     if sort == "confirmations":
         items.sort(key=lambda h: h["confirmations"], reverse=True)
     elif sort == "severity":
         items.sort(key=lambda h: SEVERITY_RANK.get(h["severity"], 0), reverse=True)
+    elif lat is not None and lng is not None and radius_km is not None:
+        items.sort(key=lambda h: h.get("distanceKm", 0.0))
     return items
 
 
@@ -142,8 +184,8 @@ def health() -> dict[str, object]:
         photo_provider = "local-heuristic"
     return {
         "status": "ok",
-        "version": "0.5.0",
-        "storage": "sqlite",
+        "version": "0.6.0",
+        "storage": get_storage_name(),
         "adminProtection": bool(os.environ.get("ROADSENSE_ADMIN_TOKEN", "").strip()),
         "photoAiProvider": photo_provider,
         "emailConfigured": bool(
@@ -156,11 +198,17 @@ def health() -> dict[str, object]:
     }
 
 
+@app.get("/api/cities")
+def list_cities() -> list[dict]:
+    return list_supported_cities()
+
+
 @app.get("/api/stats")
 def stats() -> dict:
     with get_connection() as conn:
         rows = conn.execute("SELECT * FROM hazards").fetchall()
-        contact_count = conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0]
+        contact_row = conn.execute("SELECT COUNT(*) AS cnt FROM contact_messages").fetchone()
+        contact_count = int(contact_row["cnt"]) if contact_row else 0
 
     hazards = [row_to_hazard(row) for row in rows]
     by_category: dict[str, int] = {
@@ -217,36 +265,58 @@ def list_hazards(
     hazard_status: HazardStatus | None = Query(default=None, alias="status"),
     search: str | None = Query(default=None, max_length=120),
     sort: SortBy = Query(default="newest"),
+    lat: float | None = Query(default=None, ge=-90, le=90),
+    lng: float | None = Query(default=None, ge=-180, le=180),
+    radius_km: float | None = Query(default=None, alias="radiusKm", gt=0, le=500),
 ) -> list[dict]:
+    if (lat is not None or lng is not None or radius_km is not None) and (
+        lat is None or lng is None or radius_km is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="lat, lng, and radiusKm must all be provided together.",
+        )
     return _query_hazards(
         category=category,
         severity=severity,
         hazard_status=hazard_status,
         search=search,
         sort=sort,
+        lat=lat,
+        lng=lng,
+        radius_km=radius_km,
     )
 
 
 @app.post("/api/hazards/sync")
 def sync_hazards(
     request: Request,
+    city: str = Query(default="seattle"),
     limit: int = Query(default=40, ge=4, le=100),
 ) -> dict:
-    enforce_rate_limit(request, "sync", max_requests=6, window_seconds=60)
+    enforce_rate_limit(request, "sync", max_requests=10, window_seconds=60)
+    city_key = city.lower().strip()
+    if city_key not in CITIES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unsupported city '{city}'. Choose one of: {', '.join(sorted(CITIES))}.",
+        )
     try:
-        items = fetch_seattle_hazards(limit=limit)
+        items = fetch_city_hazards(city_key=city_key, limit=limit)
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Could not fetch live Seattle 311 data: {exc}",
+            detail=f"Could not fetch live 311 data for {CITIES[city_key].label}: {exc}",
         ) from exc
 
     inserted, updated = upsert_hazards(items)
     return {
+        "city": city_key,
+        "cityLabel": CITIES[city_key].label,
         "synced": len(items),
         "inserted": inserted,
         "updated": updated,
-        "source": SEATTLE_311_SOURCE,
+        "source": CITIES[city_key].source,
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
     }
 

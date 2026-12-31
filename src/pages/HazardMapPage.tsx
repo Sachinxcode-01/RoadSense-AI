@@ -8,8 +8,10 @@ import {
   ExternalLink,
   LocateFixed,
   MapPin,
+  Navigation,
   Pencil,
   RefreshCw,
+  Route,
   Search,
   Sparkles,
   ThumbsUp,
@@ -28,11 +30,22 @@ import {
   SEATTLE_311_PORTAL_URL,
 } from '../data/demoHazards';
 import {
+  CityKey,
   PhotoAnalysisResult,
+  SUPPORTED_CITIES,
   SyncHazardsResult,
   UpdateHazardPayload,
   analyzeHazardPhoto,
+  getCityBySource,
 } from '../lib/api';
+import {
+  RoutePlan,
+  fetchDrivingRoute,
+  findHazardsAlongRoute,
+  formatDistance,
+  formatDuration,
+  geocodePlace,
+} from '../lib/route';
 import {
   HAZARD_CATEGORIES,
   HAZARD_SEVERITIES,
@@ -64,7 +77,7 @@ interface HazardMapPageProps {
   onToggleStatus: (id: string, nextStatus: HazardStatus) => Promise<void>;
   onUpdateHazard: (id: string, payload: UpdateHazardPayload) => Promise<void>;
   onDeleteHazard: (id: string) => Promise<void>;
-  onSyncLive: () => Promise<SyncHazardsResult>;
+  onSyncLive: (city: CityKey) => Promise<SyncHazardsResult>;
 }
 
 const CATEGORIES: ('All' | HazardCategory)[] = ['All', ...HAZARD_CATEGORIES];
@@ -98,7 +111,17 @@ export function HazardMapPage({
   const [draftCoords, setDraftCoords] = useState<LatLng | null>(null);
   const [focusCoords, setFocusCoords] = useState<LatLng | null>(null);
   const [isLocating, setIsLocating] = useState(false);
+  const [selectedCity, setSelectedCity] = useState<CityKey>('seattle');
   const [isSyncing, setIsSyncing] = useState(false);
+
+  // Pre-trip route corridor planner state
+  const [routeStartInput, setRouteStartInput] = useState('');
+  const [routeEndInput, setRouteEndInput] = useState('');
+  const [corridorMeters, setCorridorMeters] = useState<number>(500);
+  const [routePlan, setRoutePlan] = useState<RoutePlan | null>(null);
+  const [isRouting, setIsRouting] = useState(false);
+  const [onlyCorridor, setOnlyCorridor] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -144,7 +167,7 @@ export function HazardMapPage({
     return map;
   }, [hazards]);
 
-  const filtered = useMemo(
+  const baseFiltered = useMemo(
     () =>
       filterAndSortHazards(
         hazards,
@@ -155,6 +178,33 @@ export function HazardMapPage({
         statusFilter
       ),
     [hazards, categoryFilter, severityFilter, sortBy, searchQuery, statusFilter]
+  );
+
+  const corridorMatches = useMemo(
+    () =>
+      routePlan
+        ? findHazardsAlongRoute(baseFiltered, routePlan.coordinates, corridorMeters)
+        : [],
+    [baseFiltered, routePlan, corridorMeters]
+  );
+
+  const corridorHazardIds = useMemo(
+    () => new Set(corridorMatches.map((m) => m.hazard.id)),
+    [corridorMatches]
+  );
+
+  const corridorDistanceById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of corridorMatches) map.set(m.hazard.id, m.distanceMeters);
+    return map;
+  }, [corridorMatches]);
+
+  const filtered = useMemo(
+    () =>
+      routePlan && onlyCorridor
+        ? baseFiltered.filter((h) => corridorHazardIds.has(h.id))
+        : baseFiltered,
+    [baseFiltered, routePlan, onlyCorridor, corridorHazardIds]
   );
 
   const summary = useMemo(() => summarizeHazards(filtered), [filtered]);
@@ -286,17 +336,59 @@ export function HazardMapPage({
 
   const handleSyncClick = async () => {
     setIsSyncing(true);
+    const cityInfo = SUPPORTED_CITIES.find((c) => c.key === selectedCity) ?? SUPPORTED_CITIES[0];
     try {
-      const result = await onSyncLive();
+      const result = await onSyncLive(selectedCity);
+      setFocusCoords({ ...cityInfo.center });
       onNotify(
         'success',
-        `Synced ${result.synced} Seattle 311 reports (${result.inserted} new, ${result.updated} refreshed).`
+        `Synced ${result.synced} ${cityInfo.label} 311 reports (${result.inserted} new, ${result.updated} refreshed).`
       );
     } catch {
-      onNotify('error', 'Could not reach Seattle Open Data right now. Try again shortly.');
+      onNotify('error', `Could not reach ${cityInfo.label} Open Data right now. Try again shortly.`);
     } finally {
       setIsSyncing(false);
     }
+  };
+
+  const handlePlanRoute = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!routeStartInput.trim() || !routeEndInput.trim()) {
+      setRouteError('Enter both a start and destination location.');
+      return;
+    }
+    setRouteError(null);
+    setIsRouting(true);
+    const cityInfo = SUPPORTED_CITIES.find((c) => c.key === selectedCity) ?? SUPPORTED_CITIES[0];
+    try {
+      const [startGeo, endGeo] = await Promise.all([
+        geocodePlace(routeStartInput, cityInfo.center),
+        geocodePlace(routeEndInput, cityInfo.center),
+      ]);
+      const plan = await fetchDrivingRoute(
+        startGeo.coords,
+        endGeo.coords,
+        startGeo.label,
+        endGeo.label
+      );
+      setRoutePlan(plan);
+      setOnlyCorridor(true);
+      const count = findHazardsAlongRoute(baseFiltered, plan.coordinates, corridorMeters).length;
+      onNotify(
+        'success',
+        `Route plotted (${formatDistance(plan.distanceMeters)}, ${formatDuration(plan.durationSeconds)}): ${count} hazard${count === 1 ? '' : 's'} within ${formatDistance(corridorMeters)}.`
+      );
+    } catch (err) {
+      setRouteError(err instanceof Error ? err.message : 'Could not calculate route.');
+    } finally {
+      setIsRouting(false);
+    }
+  };
+
+  const handleClearRoute = () => {
+    setRoutePlan(null);
+    setOnlyCorridor(false);
+    setRouteError(null);
   };
 
   const handleUseMyLocation = () => {
@@ -451,6 +543,24 @@ export function HazardMapPage({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <label htmlFor="civic-city-select" className="sr-only">
+            Select city open data source
+          </label>
+          <select
+            id="civic-city-select"
+            className="form-select"
+            style={{ width: 'auto', minHeight: 34, padding: '0.25rem 0.65rem', fontSize: '0.83rem' }}
+            value={selectedCity}
+            onChange={(e) => setSelectedCity(e.target.value as CityKey)}
+            disabled={isSyncing}
+          >
+            {SUPPORTED_CITIES.map((city) => (
+              <option key={city.key} value={city.key}>
+                {city.label}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -615,6 +725,116 @@ export function HazardMapPage({
         </div>
       </div>
 
+      <section
+        className="surface"
+        aria-label="Pre-trip route corridor safety check"
+        style={{ padding: '1rem 1.15rem', marginBottom: '1rem' }}
+      >
+        <form
+          onSubmit={(e) => void handlePlanRoute(e)}
+          style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.65rem' }}
+        >
+          <div style={{ flex: '1 1 200px', minWidth: 180 }}>
+            <label htmlFor="route-start" className="form-label" style={{ marginBottom: '0.25rem' }}>
+              Start (pre-trip only)
+            </label>
+            <input
+              id="route-start"
+              type="text"
+              className="form-input"
+              style={{ minHeight: 36, fontSize: '0.86rem' }}
+              value={routeStartInput}
+              onChange={(e) => setRouteStartInput(e.target.value)}
+              placeholder="e.g., Pike Place Market, Seattle"
+            />
+          </div>
+          <div style={{ flex: '1 1 200px', minWidth: 180 }}>
+            <label htmlFor="route-end" className="form-label" style={{ marginBottom: '0.25rem' }}>
+              Destination
+            </label>
+            <input
+              id="route-end"
+              type="text"
+              className="form-input"
+              style={{ minHeight: 36, fontSize: '0.86rem' }}
+              value={routeEndInput}
+              onChange={(e) => setRouteEndInput(e.target.value)}
+              placeholder="e.g., Space Needle, Seattle"
+            />
+          </div>
+          <div style={{ width: 112 }}>
+            <label htmlFor="route-buffer" className="form-label" style={{ marginBottom: '0.25rem' }}>
+              Corridor
+            </label>
+            <select
+              id="route-buffer"
+              className="form-select"
+              style={{ minHeight: 36, fontSize: '0.84rem' }}
+              value={corridorMeters}
+              onChange={(e) => setCorridorMeters(Number(e.target.value))}
+            >
+              <option value={250}>250 m</option>
+              <option value={500}>500 m</option>
+              <option value={1000}>1 km</option>
+            </select>
+          </div>
+          <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 36 }} disabled={isRouting}>
+            <Route size={15} aria-hidden="true" />
+            {isRouting ? 'Checking...' : 'Check route'}
+          </button>
+          {routePlan && (
+            <button type="button" className="btn btn-ghost btn-sm" style={{ minHeight: 36 }} onClick={handleClearRoute}>
+              Clear route
+            </button>
+          )}
+        </form>
+
+        {routeError && (
+          <p className="field-error" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+            {routeError}
+          </p>
+        )}
+
+        {routePlan && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.6rem',
+              marginTop: '0.75rem',
+              paddingTop: '0.65rem',
+              borderTop: '1px solid var(--border-subtle)',
+              fontSize: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}>
+                <Navigation size={14} aria-hidden="true" />
+                {formatDistance(routePlan.distanceMeters)} · {formatDuration(routePlan.durationSeconds)}
+              </span>
+              <span className="badge badge-low">
+                {corridorMatches.length} hazard{corridorMatches.length === 1 ? '' : 's'} within {formatDistance(corridorMeters)}
+              </span>
+              {corridorMatches.some((m) => m.hazard.severity === 'High') && (
+                <span className="badge badge-high">
+                  {corridorMatches.filter((m) => m.hazard.severity === 'High').length} High
+                </span>
+              )}
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={onlyCorridor}
+                onChange={(e) => setOnlyCorridor(e.target.checked)}
+              />
+              Only show corridor hazards
+            </label>
+          </div>
+        )}
+      </section>
+
       <div className="map-workspace">
         {/* Left column: Map + Selected Detail + List */}
         <div className="map-column">
@@ -623,6 +843,8 @@ export function HazardMapPage({
             selectedId={selectedHazard?.id ?? null}
             draftCoords={draftCoords}
             focusCoords={focusCoords}
+            routePlan={routePlan}
+            corridorHazardIds={corridorHazardIds}
             onSelectHazard={handleSelectHazard}
             onPlaceDraftPin={setDraftCoords}
           />
@@ -686,17 +908,22 @@ export function HazardMapPage({
                       {selectedHazard.coords.lng.toFixed(4)}
                     </span>
                     {selectedHazard.isDemo && <span className="badge badge-demo">Demo</span>}
-                    {selectedHazard.source === 'seattle-311' && (
-                      <a
-                        href={SEATTLE_311_PORTAL_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="badge badge-low"
-                        style={{ textDecoration: 'none' }}
-                      >
-                        Seattle 311{selectedHazard.referenceId ? ` #${selectedHazard.referenceId}` : ''}
-                      </a>
-                    )}
+                    {(() => {
+                      const civicCity = getCityBySource(selectedHazard.source);
+                      if (!civicCity) return null;
+                      return (
+                        <a
+                          href={civicCity.portalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="badge badge-low"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          {civicCity.label.split(',')[0]} 311
+                          {selectedHazard.referenceId ? ` #${selectedHazard.referenceId}` : ''}
+                        </a>
+                      );
+                    })()}
                   </div>
 
                   {editingId === selectedHazard.id ? (
@@ -848,7 +1075,7 @@ export function HazardMapPage({
                     </a>
 
                     {!selectedHazard.isDemo &&
-                      selectedHazard.source !== 'seattle-311' && (
+                      !getCityBySource(selectedHazard.source) && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -860,7 +1087,7 @@ export function HazardMapPage({
                       )}
 
                     {!selectedHazard.isDemo &&
-                      selectedHazard.source !== 'seattle-311' &&
+                      !getCityBySource(selectedHazard.source) &&
                       (confirmDeleteId === selectedHazard.id ? (
                         <>
                           <button
@@ -922,6 +1149,9 @@ export function HazardMapPage({
                             <span className="hazard-list-meta">
                               {h.category} · {formatRelativeTime(h.reportedAt)} ·{' '}
                               {h.confirmations} confirmed
+                              {corridorDistanceById.has(h.id)
+                                ? ` · ${corridorDistanceById.get(h.id)} m from route`
+                                : ''}
                             </span>
                           </span>
                         </span>
@@ -1212,16 +1442,16 @@ export function HazardMapPage({
               lineHeight: 1.5,
             }}
           >
-            Civic reports sourced from{' '}
+            Civic reports sourced from official Socrata 311 Open Data portals (
             <a
               href={SEATTLE_311_PORTAL_URL}
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: 'var(--brand)', textDecoration: 'underline' }}
             >
-              City of Seattle Open Data (Find It, Fix It 311)
+              Seattle
             </a>
-            . Severity is estimated from category, status, and report age.
+            , SF, Chicago, NYC). Routing via OSRM &amp; OpenStreetMap.
           </p>
         </aside>
       </div>

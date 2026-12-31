@@ -135,15 +135,16 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
             </h2>
             <p>
               Standalone mode ships with a real City of Seattle Open Data (311) snapshot
-              stored locally in <code>localStorage</code>. Connecting the FastAPI v0.5
-              backend via <code>VITE_API_URL</code> enables shared SQLite persistence,
-              live <code>/api/hazards/sync</code> refreshes, photo analysis, server-side
-              filters, <code>/api/stats</code>, status updates, and CSV exports.
+              stored locally in <code>localStorage</code>. Connecting the FastAPI v0.6
+              backend via <code>VITE_API_URL</code> enables SQLite or PostgreSQL/PostGIS
+              storage, spatial radius queries, multi-city <code>/api/hazards/sync</code>,
+              photo analysis, server-side filters, and CSV exports.
             </p>
             <p>
-              Photo-based detection (YOLO/OpenCV), a PostgreSQL/PostGIS runtime adapter,
-              user accounts with moderation, and SMTP email delivery are planned next and
-              are not active in this build.
+              Multi-user accounts, Redis-backed distributed rate limiting, and custom-trained
+              YOLO model weights remain planned next; optional local YOLO weights,
+              PostgreSQL/PostGIS via <code>DATABASE_URL</code>, and Resend/SMTP delivery
+              are supported via environment variables.
             </p>
           </div>
         </Reveal>

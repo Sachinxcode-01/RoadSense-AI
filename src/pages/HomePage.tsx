@@ -218,8 +218,9 @@ const FEATURE_TABS: {
 const API_ENDPOINTS: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string; desc: string }[] = [
   { method: 'GET', path: '/api/health', desc: 'API health, version, and active storage mode.' },
   { method: 'GET', path: '/api/stats', desc: 'Aggregate counts by severity, status, category, and confirmations.' },
-  { method: 'GET', path: '/api/hazards', desc: 'Filter by category, severity, status, search, and sort.' },
-  { method: 'POST', path: '/api/hazards/sync', desc: 'Sync live road hazards from Seattle Open Data (311).' },
+  { method: 'GET', path: '/api/cities', desc: 'List supported 311 cities (Seattle, SF, Chicago, NYC).' },
+  { method: 'GET', path: '/api/hazards', desc: 'Filter by category, severity, status, search, sort, or radiusKm.' },
+  { method: 'POST', path: '/api/hazards/sync', desc: 'Sync live road hazards from Seattle, SF, Chicago, or NYC 311.' },
   { method: 'POST', path: '/api/hazards/analyze-photo', desc: 'Analyze an uploaded road photo for category and severity.' },
   { method: 'GET', path: '/api/hazards/export', desc: 'Download filtered reports as a formula-safe CSV file.' },
   { method: 'GET', path: '/api/hazards/{id}', desc: 'Fetch a single hazard report by ID.' },
@@ -305,7 +306,7 @@ export function HomePage({
               />
               <span>
                 {apiMode
-                  ? `FastAPI v${apiVersion ?? '0.5.0'} + Seattle 311`
+                  ? `FastAPI v${apiVersion ?? '0.6.0'} + Multi-city 311`
                   : 'Real Seattle 311 snapshot'}
               </span>
             </div>
@@ -805,8 +806,8 @@ export function HomePage({
                 <p className="rs-section-sub" style={{ marginBottom: '1rem' }}>
                   Run immediately in the browser with a real Seattle 311 snapshot and{' '}
                   <code>localStorage</code>, or point <code>VITE_API_URL</code> at the
-                  FastAPI v0.5 + SQLite service for shared storage, live 311 sync, photo
-                  hazard analysis, rate limiting, and CSV exports.
+                  FastAPI v0.6 + SQLite/PostGIS service for shared storage, multi-city
+                  311 sync, spatial radius queries, photo hazard analysis, and CSV exports.
                 </p>
                 <ul className="fact-list" style={{ marginBottom: '1.25rem' }}>
                   <li>Idempotent SQLite migrations add status, source, and reference IDs.</li>
@@ -828,7 +829,7 @@ export function HomePage({
 
           <Reveal delay={70}>
             <h3 style={{ fontSize: '1.15rem', margin: '0 0 0.85rem' }}>
-              FastAPI v0.5 REST endpoints
+              FastAPI v0.6 REST endpoints
             </h3>
             <div className="rs-endpoint-grid">
               {API_ENDPOINTS.map((ep) => (
