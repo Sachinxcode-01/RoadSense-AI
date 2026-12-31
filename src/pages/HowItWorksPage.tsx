@@ -1,3 +1,4 @@
+import { MapPin, Search, ThumbsUp } from 'lucide-react';
 import { PageId } from '../components/Navbar';
 
 interface HowItWorksPageProps {
@@ -6,57 +7,64 @@ interface HowItWorksPageProps {
 
 export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
   return (
-    <div className="container" style={{ padding: '2.5rem 1.25rem' }}>
-      <h1 style={{ margin: '0 0 0.5rem' }}>How RoadSense-AI Works</h1>
-      <p style={{ color: 'var(--text-secondary)', maxWidth: '640px', marginBottom: '2rem' }}>
-        RoadSense-AI is designed around a straightforward pre-trip workflow so drivers can
-        check road conditions before getting behind the wheel.
+    <div className="container page-section">
+      <h1 className="page-title">How RoadSense-AI works</h1>
+      <p className="page-lead">
+        A straightforward pre-trip workflow designed so you can check road conditions and
+        contribute reports before getting behind the wheel.
       </p>
 
-      <div className="grid-3" style={{ marginBottom: '2.5rem' }}>
-        <div className="card">
-          <span className="badge badge-demo">Step 1</span>
-          <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>Browse</h2>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            Open the Hazard Map to view recent reports in your area, filtered by hazard
-            type such as potholes, flooding, obstructions, or poor lighting.
+      <div className="workflow-list">
+        <div className="workflow-step">
+          <span className="editorial-icon" aria-hidden="true">
+            <Search size={19} />
+          </span>
+          <h2>Browse &amp; filter</h2>
+          <p>
+            Open the Hazard Map to view recent reports filtered by category, severity, or
+            street name—sorted by recency, confirmations, or severity.
           </p>
         </div>
 
-        <div className="card">
-          <span className="badge badge-demo">Step 2</span>
-          <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>Report</h2>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            When safely parked, submit a new hazard with its location, category, severity,
-            and an optional short note.
+        <div className="workflow-step">
+          <span className="editorial-icon" aria-hidden="true">
+            <MapPin size={19} />
+          </span>
+          <h2>Pin &amp; report</h2>
+          <p>
+            When safely parked, click the map or use your location to drop a pin, pick a
+            category and severity, and add a short note for other drivers.
           </p>
         </div>
 
-        <div className="card">
-          <span className="badge badge-demo">Step 3</span>
-          <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>Confirm</h2>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            Other users can confirm if a hazard is still present so the most relevant
-            reports stay visible.
+        <div className="workflow-step">
+          <span className="editorial-icon" aria-hidden="true">
+            <ThumbsUp size={19} />
+          </span>
+          <h2>Confirm &amp; export</h2>
+          <p>
+            Mark hazards still present (one vote per report), copy coordinates for your
+            navigation app, or export visible reports to CSV.
           </p>
         </div>
       </div>
 
-      <div className="card" style={{ backgroundColor: 'var(--bg-muted)' }}>
-        <h2 style={{ fontSize: '1.25rem', margin: '0 0 0.5rem' }}>
-          Planned Enhancements
+      <div className="surface-muted">
+        <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.45rem' }}>
+          Planned next (not yet active)
         </h2>
-        <p style={{ color: 'var(--text-secondary)', margin: '0 0 1rem' }}>
-          Photo-based hazard detection (YOLO/OpenCV), PostGIS spatial queries, live
-          weather overlays, and multi-route hazard comparisons are planned next steps
-          and are not yet active in this build.
+        <p style={{ color: 'var(--text-secondary)', margin: '0 0 1.25rem', maxWidth: '64ch' }}>
+          Photo-based hazard detection (YOLO/OpenCV), a PostgreSQL/PostGIS runtime adapter,
+          user accounts with moderation, and email delivery for feedback are on the roadmap.
+          This build uses SQLite when the FastAPI backend is connected and{' '}
+          <code>localStorage</code> in standalone Demo Mode.
         </p>
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn btn-primary btn-sm"
           onClick={() => onNavigate('map')}
         >
-          Open the Hazard Map
+          Open Hazard Map
         </button>
       </div>
     </div>

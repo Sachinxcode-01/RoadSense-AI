@@ -1,40 +1,56 @@
-import { AlertTriangle, CheckCircle2, MapPin, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Compass,
+  Download,
+  MapPin,
+  ShieldCheck,
+  ThumbsUp,
+} from 'lucide-react';
+import { HazardIcon } from '../components/HazardIcon';
 import { PageId } from '../components/Navbar';
+import { HazardReport } from '../data/demoHazards';
+import {
+  formatRelativeTime,
+  getSeverityBadgeClass,
+  summarizeHazards,
+} from '../lib/hazards';
 
 interface HomePageProps {
+  hazards: HazardReport[];
+  apiMode: boolean;
+  isLoading: boolean;
   onNavigate: (page: PageId) => void;
+  onInspectHazard: (id: string) => void;
 }
 
-export function HomePage({ onNavigate }: HomePageProps) {
+export function HomePage({
+  hazards,
+  apiMode,
+  isLoading,
+  onNavigate,
+  onInspectHazard,
+}: HomePageProps) {
+  const summary = summarizeHazards(hazards);
+  const previewRows = hazards.slice(0, 4);
+
   return (
     <div>
-      <section className="container hero-grid">
+      <section className="container home-hero">
         <div>
-          <span className="badge badge-demo" style={{ marginBottom: '0.75rem' }}>
-            v1 Prototype — Demo Data Mode
-          </span>
-          <h1 style={{ fontSize: '2.5rem', lineHeight: 1.15, margin: '0 0 1rem' }}>
-            Know what’s ahead before you drive.
-          </h1>
-          <p
-            style={{
-              fontSize: '1.1rem',
-              color: 'var(--text-secondary)',
-              margin: '0 0 1.75rem',
-              maxWidth: '540px',
-            }}
-          >
-            RoadSense-AI helps drivers and commuters check reported road hazards and share
-            real-world road conditions in seconds.
+          <h1 className="home-title">Check the road ahead before you leave.</h1>
+          <p className="home-lead">
+            Browse community-reported potholes, flooding, obstructions, and poor lighting
+            on an interactive OpenStreetMap—and add conditions when you are safely parked.
           </p>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+
+          <div className="home-cta-row">
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => onNavigate('map')}
             >
-              <MapPin size={18} aria-hidden="true" />
-              View Hazard Map
+              <MapPin size={17} aria-hidden="true" />
+              Open Hazard Map
             </button>
             <button
               type="button"
@@ -44,84 +60,176 @@ export function HomePage({ onNavigate }: HomePageProps) {
               How It Works
             </button>
           </div>
-        </div>
 
-        <div
-          className="card"
-          style={{ padding: '1rem', background: '#f1f5f9' }}
-          role="img"
-          aria-label="Illustration of a clear two-lane road with hazard pins for pre-trip planning"
-        >
-          <svg
-            viewBox="0 0 480 300"
-            width="100%"
-            height="auto"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <rect width="480" height="300" rx="8" fill="#e2e8f0" />
-            <path d="M60 280 L185 40 L295 40 L420 280 Z" fill="#334155" />
-            <line
-              x1="240"
-              y1="55"
-              x2="240"
-              y2="270"
-              stroke="#f8fafc"
-              strokeWidth="4"
-              strokeDasharray="16 14"
+          <div className="home-status-line">
+            <span
+              className={`mode-dot ${apiMode ? '' : 'demo'}`}
+              aria-hidden="true"
             />
-            <circle cx="190" cy="175" r="14" fill="#d97706" />
-            <circle cx="190" cy="175" r="5" fill="#ffffff" />
-            <circle cx="290" cy="120" r="14" fill="#0f4c81" />
-            <circle cx="290" cy="120" r="5" fill="#ffffff" />
-          </svg>
+            <span>
+              {apiMode
+                ? 'Synced with the live FastAPI backend'
+                : 'Demo mode active — reports stay in this browser'}
+            </span>
+          </div>
+        </div>
+
+        <div className="home-preview-card" aria-label="Latest reported hazards preview">
+          <div className="home-preview-header">
+            <h2 className="home-preview-title">Latest reports</h2>
+            <span className={`badge ${apiMode ? 'badge-safe' : 'badge-demo'}`}>
+              {apiMode ? 'Connected API' : 'Demo Data'}
+            </span>
+          </div>
+
+          {isLoading ? (
+            <div style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div className="skeleton-line" style={{ width: '78%' }} />
+              <div className="skeleton-line" style={{ width: '62%' }} />
+              <div className="skeleton-line" style={{ width: '85%' }} />
+              <div className="skeleton-line" style={{ width: '54%' }} />
+            </div>
+          ) : previewRows.length === 0 ? (
+            <p style={{ padding: '1.5rem 1.25rem', margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+              No hazards reported yet. Open the map to pin the first report.
+            </p>
+          ) : (
+            <ul className="home-preview-list">
+              {previewRows.map((h) => {
+                const glyphTone =
+                  h.severity === 'High'
+                    ? 'high'
+                    : h.severity === 'Moderate'
+                    ? 'moderate'
+                    : 'low';
+                return (
+                  <li key={h.id}>
+                    <button
+                      type="button"
+                      className="home-preview-row"
+                      onClick={() => onInspectHazard(h.id)}
+                    >
+                      <span className="hazard-list-left">
+                        <span className={`cat-glyph ${glyphTone}`}>
+                          <HazardIcon category={h.category} size={16} />
+                        </span>
+                        <span className="hazard-list-text">
+                          <span className="hazard-list-title" style={{ display: 'block' }}>
+                            {h.location}
+                          </span>
+                          <span className="hazard-list-meta">
+                            {h.category} · {formatRelativeTime(h.reportedAt)} ·{' '}
+                            {h.confirmations} confirmed
+                          </span>
+                        </span>
+                      </span>
+                      <span className={`badge ${getSeverityBadgeClass(h.severity)}`}>
+                        {h.severity}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="home-preview-footer">
+            <span className="tabular-nums">
+              {summary.total} active {summary.total === 1 ? 'report' : 'reports'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => onNavigate('map')}
+            >
+              View map
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </section>
 
-      <section className="container" style={{ paddingBottom: '2rem' }}>
-        <div className="grid-3">
-          <div className="card">
-            <MapPin size={24} color="#0F4C81" aria-hidden="true" />
-            <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>
-              Check Your Area
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Browse recent hazard reports—potholes, flooding, obstructions, and poor
-              lighting—before starting your trip.
-            </p>
+      <section className="home-band">
+        <div className="container">
+          <div className="home-summary-strip" aria-label="Current report totals">
+            <div className="summary-cell">
+              <p className="summary-label">Active reports</p>
+              <p className="summary-value">{summary.total}</p>
+              <p className="summary-sub">{apiMode ? 'From backend database' : 'Stored locally'}</p>
+            </div>
+            <div className="summary-cell">
+              <p className="summary-label">High severity</p>
+              <p className="summary-value" style={{ color: summary.highCount > 0 ? 'var(--sev-high-ink)' : undefined }}>
+                {summary.highCount}
+              </p>
+              <p className="summary-sub">Immediate lane caution</p>
+            </div>
+            <div className="summary-cell">
+              <p className="summary-label">Driver confirmations</p>
+              <p className="summary-value">{summary.totalConfirmations}</p>
+              <p className="summary-sub">Duplicate votes blocked</p>
+            </div>
+            <div className="summary-cell">
+              <p className="summary-label">Most common type</p>
+              <p className="summary-value" style={{ fontSize: '1.25rem' }}>
+                {summary.topCategory ?? 'None'}
+              </p>
+              <p className="summary-sub">Across visible reports</p>
+            </div>
           </div>
 
-          <div className="card">
-            <AlertTriangle size={24} color="#d37408ff" aria-hidden="true" />
-            <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>
-              Report in Seconds
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Pin a location, pick a category, and add a short note so other drivers know
-              what to expect.
-            </p>
-          </div>
+          <div className="editorial-rows">
+            <div className="editorial-item">
+              <span className="editorial-icon" aria-hidden="true">
+                <Compass size={19} />
+              </span>
+              <div>
+                <h3>Pin-accurate hazard reporting</h3>
+                <p>
+                  Click anywhere on the OpenStreetMap canvas or use parked-mode geolocation
+                  to place a precise pin, then select a category and severity in one tap.
+                </p>
+              </div>
+            </div>
 
-          <div className="card">
-            <ShieldCheck size={24} color="#15803D" aria-hidden="true" />
-            <h2 style={{ fontSize: '1.2rem', margin: '0.75rem 0 0.5rem' }}>
-              Built for Clarity
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Simple, distraction-free trip planning. RoadSense-AI is a pre-trip aid and
-              does not replace safe driving.
-            </p>
-          </div>
-        </div>
-      </section>
+            <div className="editorial-item">
+              <span className="editorial-icon" aria-hidden="true">
+                <ThumbsUp size={19} />
+              </span>
+              <div>
+                <h3>Community confirmation</h3>
+                <p>
+                  Confirm whether a reported hazard is still present so the most verified
+                  issues float to the top when you sort by confirmations.
+                </p>
+              </div>
+            </div>
 
-      <section className="container" style={{ marginTop: '1rem' }}>
-        <div className="alert-box alert-info">
-          <CheckCircle2 size={20} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
-          <div>
-            <strong>Prototype Notice:</strong> This build uses clearly labeled demo data
-            on an interactive OpenStreetMap map. By default, submitted reports are stored
-            locally in your browser; connect the optional FastAPI backend via{' '}
-            <code>VITE_API_URL</code> for shared storage.
+            <div className="editorial-item">
+              <span className="editorial-icon" aria-hidden="true">
+                <Download size={19} />
+              </span>
+              <div>
+                <h3>Search, filter, and export</h3>
+                <p>
+                  Filter by category or severity, search streets and notes in real time,
+                  and export visible reports to CSV for trip or civic review.
+                </p>
+              </div>
+            </div>
+
+            <div className="editorial-item">
+              <span className="editorial-icon" aria-hidden="true">
+                <ShieldCheck size={19} />
+              </span>
+              <div>
+                <h3>Built for pre-trip use only</h3>
+                <p>
+                  High-contrast daylight and night-drive dark themes keep reports legible
+                  before you drive. Never interact with maps or forms on the road.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>

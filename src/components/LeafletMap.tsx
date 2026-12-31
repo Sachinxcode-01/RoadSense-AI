@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { DEFAULT_MAP_CENTER, HazardReport, LatLng } from '../data/demoHazards';
+import { Maximize2 } from 'lucide-react';
+import { DEFAULT_MAP_CENTER, HazardCategory, HazardReport, LatLng } from '../data/demoHazards';
 import { getSeverityColor, roundCoord } from '../lib/hazards';
+import { getHazardPinSvg } from './HazardIcon';
 
 interface LeafletMapProps {
   hazards: HazardReport[];
@@ -13,32 +15,34 @@ interface LeafletMapProps {
   onPlaceDraftPin: (coords: LatLng) => void;
 }
 
-function createPinIcon(color: string, isSelected: boolean, isDraft = false): L.DivIcon {
-  const size = isDraft ? 26 : isSelected ? 32 : 26;
+function createPinIcon(
+  color: string,
+  category: HazardCategory | null,
+  isSelected: boolean,
+  isDraft = false
+): L.DivIcon {
+  const size = isDraft ? 28 : isSelected ? 36 : 30;
   const border = isDraft
     ? '2px dashed #ffffff'
     : isSelected
-    ? '3px solid #0f172a'
+    ? '3px solid #141b1e'
     : '2px solid #ffffff';
+
+  const inner =
+    isDraft || !category
+      ? `<span style="width:8px;height:8px;border-radius:999px;background:#ffffff;"></span>`
+      : `<svg width="${isSelected ? 17 : 15}" height="${isSelected ? 17 : 15}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${getHazardPinSvg(
+          category
+        )}</svg>`;
 
   return L.divIcon({
     className: 'roadsense-pin-wrapper',
-    html: `<span style="
-      display:flex;
-      align-items:center;
-      justify-content:center;
+    html: `<span class="roadsense-pin ${isSelected ? 'selected' : ''}" style="
       width:${size}px;
       height:${size}px;
-      border-radius:999px;
       background:${color};
       border:${border};
-      box-shadow:0 2px 6px rgba(15,23,42,0.32);
-    "><span style="
-      width:${isDraft ? 6 : 8}px;
-      height:${isDraft ? 6 : 8}px;
-      border-radius:999px;
-      background:#ffffff;
-    "></span></span>`,
+    ">${inner}</span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });
@@ -106,7 +110,7 @@ export function LeafletMap({
     for (const h of hazards) {
       const isSelected = h.id === selectedId;
       const marker = L.marker([h.coords.lat, h.coords.lng], {
-        icon: createPinIcon(getSeverityColor(h.severity), isSelected),
+        icon: createPinIcon(getSeverityColor(h.severity), h.category, isSelected),
         title: `${h.category} at ${h.location} (${h.severity} severity)`,
         alt: `${h.category} at ${h.location} (${h.severity} severity)`,
         zIndexOffset: isSelected ? 1000 : 0,
@@ -128,7 +132,7 @@ export function LeafletMap({
 
     if (draftCoords) {
       L.marker([draftCoords.lat, draftCoords.lng], {
-        icon: createPinIcon('#0f172a', false, true),
+        icon: createPinIcon('#0e3b43', null, false, true),
         title: 'New hazard pin location',
         interactive: false,
         zIndexOffset: 1500,
@@ -144,17 +148,40 @@ export function LeafletMap({
     });
   }, [focusCoords]);
 
+  const handleFitAll = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (hazards.length === 0) {
+      map.setView([DEFAULT_MAP_CENTER.lat, DEFAULT_MAP_CENTER.lng], 13, { animate: true });
+      return;
+    }
+    const bounds = L.latLngBounds(hazards.map((h) => [h.coords.lat, h.coords.lng]));
+    if (draftCoords) bounds.extend([draftCoords.lat, draftCoords.lng]);
+    map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15, animate: true });
+  };
+
   return (
-    <div style={{ position: 'relative' }}>
+    <div className="map-frame">
       <div
         ref={containerRef}
         className="leaflet-map-container"
         aria-label="Interactive OpenStreetMap road hazard map. Click empty space to place a pin for a new report."
       />
+      <div className="map-floating-controls">
+        <button
+          type="button"
+          className="map-chip-btn"
+          onClick={handleFitAll}
+          aria-label="Fit map to all visible hazard pins"
+        >
+          <Maximize2 size={13} aria-hidden="true" />
+          Fit all
+        </button>
+      </div>
       <div className="map-hint">
         {draftCoords
           ? `New pin: ${draftCoords.lat.toFixed(4)}, ${draftCoords.lng.toFixed(4)} — click map to move`
-          : 'Click map to place a new hazard pin'}
+          : 'Click map to place a hazard pin'}
       </div>
     </div>
   );

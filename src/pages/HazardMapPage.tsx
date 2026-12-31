@@ -1,11 +1,18 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
   LocateFixed,
+  MapPin,
+  Search,
   ThumbsUp,
   Trash2,
+  X,
 } from 'lucide-react';
+import { HazardIcon } from '../components/HazardIcon';
 import { LeafletMap } from '../components/LeafletMap';
 import {
   DEFAULT_MAP_CENTER,
@@ -21,7 +28,9 @@ import {
   filterAndSortHazards,
   formatRelativeTime,
   getSeverityBadgeClass,
+  hazardsToCsv,
   roundCoord,
+  summarizeHazards,
 } from '../lib/hazards';
 
 interface HazardMapPageProps {
@@ -30,6 +39,8 @@ interface HazardMapPageProps {
   isLoading: boolean;
   apiMode: boolean;
   apiError: string | null;
+  initialSelectedId?: string | null;
+  onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
   onAddHazard: (input: {
     location: string;
     category: HazardCategory;
@@ -43,6 +54,7 @@ interface HazardMapPageProps {
 
 const CATEGORIES: ('All' | HazardCategory)[] = ['All', ...HAZARD_CATEGORIES];
 const SEVERITIES: ('All' | HazardSeverity)[] = ['All', ...HAZARD_SEVERITIES];
+const NOTE_MAX = 1000;
 
 export function HazardMapPage({
   hazards,
@@ -50,17 +62,24 @@ export function HazardMapPage({
   isLoading,
   apiMode,
   apiError,
+  initialSelectedId,
+  onNotify,
   onAddHazard,
   onConfirmHazard,
   onDeleteHazard,
 }: HazardMapPageProps) {
   const [categoryFilter, setCategoryFilter] = useState<'All' | HazardCategory>('All');
   const [severityFilter, setSeverityFilter] = useState<'All' | HazardSeverity>('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
-  const [selectedId, setSelectedId] = useState<string>(hazards[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState<string>(
+    initialSelectedId ?? hazards[0]?.id ?? ''
+  );
   const [draftCoords, setDraftCoords] = useState<LatLng | null>(null);
   const [focusCoords, setFocusCoords] = useState<LatLng | null>(null);
   const [isLocating, setIsLocating] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Form state
   const [location, setLocation] = useState('');
@@ -69,17 +88,35 @@ export function HazardMapPage({
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
-  const [formStatus, setFormStatus] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
-  const filtered = filterAndSortHazards(
-    hazards,
-    categoryFilter,
-    severityFilter,
-    sortBy
+  useEffect(() => {
+    if (!initialSelectedId) return;
+    setSelectedId(initialSelectedId);
+    const match = hazards.find((h) => h.id === initialSelectedId);
+    if (match) setFocusCoords({ ...match.coords });
+  }, [initialSelectedId, hazards]);
+
+  const categoryCounts = useMemo(() => {
+    const map: Record<string, number> = { All: hazards.length };
+    for (const h of hazards) {
+      map[h.category] = (map[h.category] ?? 0) + 1;
+    }
+    return map;
+  }, [hazards]);
+
+  const filtered = useMemo(
+    () =>
+      filterAndSortHazards(
+        hazards,
+        categoryFilter,
+        severityFilter,
+        sortBy,
+        searchQuery
+      ),
+    [hazards, categoryFilter, severityFilter, sortBy, searchQuery]
   );
+
+  const summary = useMemo(() => summarizeHazards(filtered), [filtered]);
 
   const selectedHazard =
     filtered.find((h) => h.id === selectedId) ?? filtered[0] ?? null;
@@ -88,27 +125,34 @@ export function HazardMapPage({
     ? confirmedIds.includes(selectedHazard.id)
     : false;
 
-  const hasActiveFilters = categoryFilter !== 'All' || severityFilter !== 'All';
+  const hasActiveFilters =
+    categoryFilter !== 'All' || severityFilter !== 'All' || searchQuery.trim().length > 0;
 
   const handleSelectHazard = (id: string) => {
     setSelectedId(id);
+    setConfirmDeleteId(null);
     const match = hazards.find((h) => h.id === id);
     if (match) {
       setFocusCoords({ ...match.coords });
     }
   };
 
+  const handleResetFilters = () => {
+    setCategoryFilter('All');
+    setSeverityFilter('All');
+    setSearchQuery('');
+  };
+
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
-      setFormStatus({
-        type: 'error',
-        text: 'Geolocation is not supported in this browser. Click the map to place a pin.',
-      });
+      onNotify(
+        'error',
+        'Geolocation is unavailable in this browser. Click the map to place a pin.'
+      );
       return;
     }
 
     setIsLocating(true);
-    setFormStatus(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const nextCoords: LatLng = {
@@ -118,64 +162,91 @@ export function HazardMapPage({
         setDraftCoords(nextCoords);
         setFocusCoords(nextCoords);
         setIsLocating(false);
+        onNotify(
+          'info',
+          `Draft pin placed at ${nextCoords.lat.toFixed(4)}, ${nextCoords.lng.toFixed(4)}.`
+        );
       },
       () => {
         setIsLocating(false);
-        setFormStatus({
-          type: 'error',
-          text: 'Could not access your location. Allow location permission or click the map instead.',
-        });
+        onNotify(
+          'error',
+          'Could not read your location. Allow permission or click the map instead.'
+        );
       },
       { enableHighAccuracy: false, timeout: 8000 }
     );
   };
 
-  const handleResetFilters = () => {
-    setCategoryFilter('All');
-    setSeverityFilter('All');
-  };
-
-  const handleConfirmClick = async (id: string) => {
+  const handleCopyCoords = async (hazard: HazardReport) => {
+    const text = `${hazard.coords.lat.toFixed(4)}, ${hazard.coords.lng.toFixed(4)}`;
     try {
-      await onConfirmHazard(id);
+      await navigator.clipboard.writeText(text);
+      setCopiedId(hazard.id);
+      onNotify('success', `Copied coordinates (${text}).`);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === hazard.id ? null : prev));
+      }, 2000);
     } catch {
-      setFormStatus({
-        type: 'error',
-        text: 'Could not update confirmation right now. Please try again.',
-      });
+      onNotify('error', 'Clipboard access was blocked. Copy the coordinates manually.');
     }
   };
 
-  const handleDeleteClick = async (id: string) => {
+  const handleExportCsv = () => {
+    if (filtered.length === 0) {
+      onNotify('info', 'No visible reports to export.');
+      return;
+    }
+    const csv = hazardsToCsv(filtered);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'roadsense-hazards.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    onNotify('success', `Exported ${filtered.length} hazard report${filtered.length === 1 ? '' : 's'} to CSV.`);
+  };
+
+  const handleConfirmClick = async (id: string) => {
+    const alreadyConfirmed = confirmedIds.includes(id);
+    try {
+      await onConfirmHazard(id);
+      onNotify(
+        'success',
+        alreadyConfirmed ? 'Confirmation removed.' : 'Thanks — hazard confirmed still present.'
+      );
+    } catch {
+      onNotify('error', 'Could not update confirmation right now. Try again.');
+    }
+  };
+
+  const handleDeleteConfirm = async (id: string) => {
     try {
       await onDeleteHazard(id);
+      setConfirmDeleteId(null);
       if (selectedId === id) {
         setSelectedId('');
       }
-      setFormStatus({
-        type: 'success',
-        text: 'Hazard report deleted.',
-      });
+      onNotify('success', 'Hazard report deleted.');
     } catch {
-      setFormStatus({
-        type: 'error',
-        text: 'Could not delete the hazard report right now.',
-      });
+      onNotify('error', 'Could not delete the report right now.');
     }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!location.trim()) {
-      const message = 'Please enter a road name, intersection, or landmark.';
+      const message = 'Enter a road name, intersection, or landmark.';
       setLocationError(message);
-      setFormStatus({ type: 'error', text: message });
+      onNotify('error', message);
       return;
     }
 
     setLocationError(null);
     setIsSubmitting(true);
-    setFormStatus(null);
 
     const coords = draftCoords ?? DEFAULT_MAP_CENTER;
 
@@ -190,62 +261,46 @@ export function HazardMapPage({
 
       setCategoryFilter('All');
       setSeverityFilter('All');
+      setSearchQuery('');
       setSelectedId(created.id);
       setFocusCoords({ ...created.coords });
       setDraftCoords(null);
       setLocation('');
       setNote('');
-      setFormStatus({
-        type: 'success',
-        text: apiMode
-          ? 'Hazard report saved to the shared backend.'
-          : 'Hazard report saved locally in this browser. (Demo Mode: connect a backend via VITE_API_URL to share reports.)',
-      });
+      onNotify(
+        'success',
+        apiMode
+          ? 'Report saved to the shared backend.'
+          : 'Report saved locally in this browser (Demo Mode).'
+      );
     } catch {
-      setFormStatus({
-        type: 'error',
-        text: 'Failed to submit hazard report. Please try again.',
-      });
+      onNotify('error', 'Failed to submit report. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="container" style={{ padding: '2rem 1.25rem' }}>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          marginBottom: '1rem',
-        }}
-      >
+    <div className="container map-page">
+      <div className="map-header">
         <div>
-          <h1 style={{ margin: '0 0 0.25rem' }}>Hazard Map &amp; Report</h1>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+          <h1>Hazard Map</h1>
+          <p className="map-header-sub tabular-nums">
             {isLoading
               ? 'Loading reports...'
-              : `Showing ${filtered.length} of ${hazards.length} report${hazards.length === 1 ? '' : 's'} (${apiMode ? 'Connected API' : 'Demo Data Mode'})`}
+              : `Showing ${filtered.length} of ${hazards.length} report${hazards.length === 1 ? '' : 's'} · ${apiMode ? 'Connected API' : 'Demo Data Mode'}`}
           </p>
         </div>
 
-        <div className="filter-row" role="group" aria-label="Filter hazards by category">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              aria-pressed={categoryFilter === cat}
-              className={`btn ${categoryFilter === cat ? 'btn-primary' : 'btn-secondary'}`}
-              style={{ minHeight: '38px', padding: '0.4rem 0.9rem', fontSize: '0.875rem' }}
-              onClick={() => setCategoryFilter(cat)}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={handleExportCsv}
+          disabled={filtered.length === 0}
+        >
+          <Download size={15} aria-hidden="true" />
+          Export CSV
+        </button>
       </div>
 
       {apiError && (
@@ -255,147 +310,266 @@ export function HazardMapPage({
         </div>
       )}
 
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '0.75rem',
-          marginBottom: '1.25rem',
-        }}
-      >
-        <div className="filter-row" role="group" aria-label="Filter hazards by severity">
-          <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            Severity:
-          </span>
-          {SEVERITIES.map((sev) => (
-            <button
-              key={sev}
-              type="button"
-              aria-pressed={severityFilter === sev}
-              className={`btn ${severityFilter === sev ? 'btn-primary' : 'btn-secondary'}`}
-              style={{ minHeight: '34px', padding: '0.3rem 0.75rem', fontSize: '0.82rem' }}
-              onClick={() => setSeverityFilter(sev)}
-            >
-              {sev}
-            </button>
-          ))}
+      <div className="map-stats-bar" aria-label="Filtered hazard summary">
+        <div className="map-stat">
+          <span className="map-stat-label">Visible</span>
+          <span className="map-stat-value">{summary.total}</span>
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <label
-            htmlFor="hazard-sort"
-            style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}
-          >
-            Sort:
-          </label>
-          <select
-            id="hazard-sort"
-            className="form-select"
-            style={{ width: 'auto', minHeight: '36px', padding: '0.3rem 0.7rem', fontSize: '0.85rem' }}
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-          >
-            <option value="newest">Newest</option>
-            <option value="confirmations">Most confirmed</option>
-            <option value="severity">Highest severity</option>
-          </select>
+        <div className="map-stat">
+          <span className="map-stat-label">High severity</span>
+          <span className={`map-stat-value ${summary.highCount > 0 ? 'high' : ''}`}>
+            {summary.highCount}
+          </span>
+        </div>
+        <div className="map-stat">
+          <span className="map-stat-label">Confirmations</span>
+          <span className="map-stat-value">{summary.totalConfirmations}</span>
+        </div>
+        <div className="map-stat">
+          <span className="map-stat-label">Top type</span>
+          <span className="map-stat-value" style={{ fontSize: '0.96rem' }}>
+            {summary.topCategory ?? '—'}
+          </span>
         </div>
       </div>
 
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        {/* Left: Leaflet Map + Selected Detail + List */}
-        <div>
-          <div
-            className="card"
-            style={{
-              padding: 0,
-              overflow: 'hidden',
-              marginBottom: '1.25rem',
-            }}
-          >
-            <LeafletMap
-              hazards={filtered}
-              selectedId={selectedHazard?.id ?? null}
-              draftCoords={draftCoords}
-              focusCoords={focusCoords}
-              onSelectHazard={handleSelectHazard}
-              onPlaceDraftPin={setDraftCoords}
+      <div className="map-toolbar">
+        <div className="toolbar-row">
+          <div className="search-wrap">
+            <Search size={16} className="search-icon" aria-hidden="true" />
+            <label htmlFor="hazard-search" className="sr-only">
+              Search hazard reports
+            </label>
+            <input
+              id="hazard-search"
+              type="search"
+              className="search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search street, intersection, or note..."
             />
+            {searchQuery && (
+              <button
+                type="button"
+                className="search-clear"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          {filtered.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
+          <div className="filter-row" role="group" aria-label="Filter hazards by category">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={categoryFilter === cat}
+                className={`pill-btn ${categoryFilter === cat ? 'active' : ''}`}
+                onClick={() => setCategoryFilter(cat)}
+              >
+                {cat !== 'All' && <HazardIcon category={cat} size={14} />}
+                <span>{cat}</span>
+                <span className="pill-count">{categoryCounts[cat] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="toolbar-row">
+          <div className="filter-row" role="group" aria-label="Filter hazards by severity">
+            <span className="filter-label">Severity</span>
+            {SEVERITIES.map((sev) => (
+              <button
+                key={sev}
+                type="button"
+                aria-pressed={severityFilter === sev}
+                className={`pill-btn ${severityFilter === sev ? 'active' : ''}`}
+                style={{ minHeight: 32, padding: '0.2rem 0.7rem', fontSize: '0.8rem' }}
+                onClick={() => setSeverityFilter(sev)}
+              >
+                {sev}
+              </button>
+            ))}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={handleResetFilters}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <label htmlFor="hazard-sort" className="filter-label" style={{ marginRight: 0 }}>
+              Sort
+            </label>
+            <select
+              id="hazard-sort"
+              className="form-select"
+              style={{ width: 'auto', minHeight: 34, padding: '0.25rem 0.7rem', fontSize: '0.83rem' }}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+            >
+              <option value="newest">Newest</option>
+              <option value="confirmations">Most confirmed</option>
+              <option value="severity">Highest severity</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="map-workspace">
+        {/* Left column: Map + Selected Detail + List */}
+        <div className="map-column">
+          <LeafletMap
+            hazards={filtered}
+            selectedId={selectedHazard?.id ?? null}
+            draftCoords={draftCoords}
+            focusCoords={focusCoords}
+            onSelectHazard={handleSelectHazard}
+            onPlaceDraftPin={setDraftCoords}
+          />
+
+          {isLoading ? (
+            <div className="selected-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              <div className="skeleton-line" style={{ width: '55%', height: 18 }} />
+              <div className="skeleton-line" style={{ width: '40%' }} />
+              <div className="skeleton-line" style={{ width: '88%' }} />
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="surface" style={{ textAlign: 'center', padding: '2.25rem 1.5rem' }}>
               <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)' }}>
-                No hazards match the selected filters
-                {hasActiveFilters
-                  ? ` (${categoryFilter}${severityFilter !== 'All' ? ` / ${severityFilter}` : ''})`
-                  : ''}
-                .
+                No hazard reports match your current filters
+                {searchQuery.trim() ? ` for “${searchQuery.trim()}”` : ''}.
               </p>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
                 onClick={handleResetFilters}
               >
-                Reset Filters
+                Reset filters
               </button>
             </div>
           ) : (
             <>
               {selectedHazard && (
-                <div className="card" style={{ marginBottom: '1.25rem' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      gap: '0.75rem',
-                      marginBottom: '0.5rem',
-                    }}
-                  >
-                    <h2 style={{ fontSize: '1.15rem', margin: 0 }}>{selectedHazard.location}</h2>
+                <article className="selected-card" aria-label="Selected hazard details">
+                  <div className="selected-head">
+                    <div className="selected-title-row">
+                      <span
+                        className={`cat-glyph ${
+                          selectedHazard.severity === 'High'
+                            ? 'high'
+                            : selectedHazard.severity === 'Moderate'
+                            ? 'moderate'
+                            : 'low'
+                        }`}
+                      >
+                        <HazardIcon category={selectedHazard.category} size={17} />
+                      </span>
+                      <h2 style={{ fontSize: '1.15rem', margin: 0 }}>
+                        {selectedHazard.location}
+                      </h2>
+                    </div>
                     <span className={`badge ${getSeverityBadgeClass(selectedHazard.severity)}`}>
                       {selectedHazard.severity}
                     </span>
                   </div>
-                  <p style={{ margin: '0 0 0.75rem', color: 'var(--text-secondary)' }}>
-                    <strong>{selectedHazard.category}</strong> • Reported{' '}
-                    {formatRelativeTime(selectedHazard.reportedAt)}{' '}
+
+                  <div className="selected-meta tabular-nums">
+                    <strong>{selectedHazard.category}</strong>
+                    <span>{formatRelativeTime(selectedHazard.reportedAt)}</span>
+                    <span>
+                      {selectedHazard.coords.lat.toFixed(4)},{' '}
+                      {selectedHazard.coords.lng.toFixed(4)}
+                    </span>
                     {selectedHazard.isDemo && <span className="badge badge-demo">Demo</span>}
-                  </p>
-                  <p style={{ margin: '0 0 1rem' }}>{selectedHazard.note}</p>
-                  <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                  </div>
+
+                  <p className="selected-note">{selectedHazard.note}</p>
+
+                  <div className="selected-actions">
                     <button
                       type="button"
                       aria-pressed={isSelectedConfirmed}
-                      className={`btn ${isSelectedConfirmed ? 'btn-confirmed' : 'btn-secondary'}`}
+                      className={`btn btn-sm ${
+                        isSelectedConfirmed ? 'btn-confirmed' : 'btn-secondary'
+                      }`}
                       onClick={() => void handleConfirmClick(selectedHazard.id)}
                     >
-                      <ThumbsUp size={16} aria-hidden="true" />
+                      <ThumbsUp size={15} aria-hidden="true" />
                       {isSelectedConfirmed ? 'Confirmed' : 'Still Present'} (
-                      {selectedHazard.confirmations})
+                      <span className="tabular-nums">{selectedHazard.confirmations}</span>)
                     </button>
 
-                    {!selectedHazard.isDemo && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ color: 'var(--crimson-severe)' }}
-                        onClick={() => void handleDeleteClick(selectedHazard.id)}
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                        Delete
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => void handleCopyCoords(selectedHazard)}
+                    >
+                      {copiedId === selectedHazard.id ? (
+                        <Check size={15} aria-hidden="true" />
+                      ) : (
+                        <Copy size={15} aria-hidden="true" />
+                      )}
+                      {copiedId === selectedHazard.id ? 'Copied' : 'Copy coords'}
+                    </button>
+
+                    <a
+                      className="btn btn-ghost btn-sm"
+                      href={`https://www.google.com/maps/search/?api=1&query=${selectedHazard.coords.lat},${selectedHazard.coords.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink size={14} aria-hidden="true" />
+                      Google Maps
+                    </a>
+
+                    {!selectedHazard.isDemo &&
+                      (confirmDeleteId === selectedHazard.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => void handleDeleteConfirm(selectedHazard.id)}
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-danger-outline btn-sm"
+                          onClick={() => setConfirmDeleteId(selectedHazard.id)}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                          Delete
+                        </button>
+                      ))}
                   </div>
-                </div>
+                </article>
               )}
 
               <ul className="hazard-list" aria-label="Filtered hazard reports">
                 {filtered.map((h) => {
                   const isSelected = selectedHazard?.id === h.id;
+                  const glyphTone =
+                    h.severity === 'High'
+                      ? 'high'
+                      : h.severity === 'Moderate'
+                      ? 'moderate'
+                      : 'low';
                   return (
                     <li key={h.id}>
                       <button
@@ -404,13 +578,20 @@ export function HazardMapPage({
                         className={`hazard-list-item ${isSelected ? 'active' : ''}`}
                         onClick={() => handleSelectHazard(h.id)}
                       >
-                        <div style={{ textAlign: 'left', minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{h.location}</div>
-                          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                            {h.category} • {formatRelativeTime(h.reportedAt)} • {h.confirmations}{' '}
-                            confirmed
-                          </div>
-                        </div>
+                        <span className="hazard-list-left">
+                          <span className={`cat-glyph ${glyphTone}`}>
+                            <HazardIcon category={h.category} size={16} />
+                          </span>
+                          <span className="hazard-list-text">
+                            <span className="hazard-list-title" style={{ display: 'block' }}>
+                              {h.location}
+                            </span>
+                            <span className="hazard-list-meta">
+                              {h.category} · {formatRelativeTime(h.reportedAt)} ·{' '}
+                              {h.confirmations} confirmed
+                            </span>
+                          </span>
+                        </span>
                         <span className={`badge ${getSeverityBadgeClass(h.severity)}`}>
                           {h.severity}
                         </span>
@@ -423,33 +604,15 @@ export function HazardMapPage({
           )}
         </div>
 
-        {/* Right: Report Form */}
-        <div className="card">
-          <h2 style={{ fontSize: '1.25rem', margin: '0 0 0.5rem' }}>Report a Road Hazard</h2>
-          <p style={{ margin: '0 0 1.25rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            Only submit reports when safely parked.
-          </p>
-
-          {formStatus && (
-            <div
-              className={`alert-box ${
-                formStatus.type === 'success' ? 'alert-success' : 'alert-error'
-              }`}
-              role={formStatus.type === 'error' ? 'alert' : 'status'}
-            >
-              {formStatus.type === 'success' ? (
-                <CheckCircle2 size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
-              ) : (
-                <AlertCircle size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
-              )}
-              <span>{formStatus.text}</span>
-            </div>
-          )}
+        {/* Right column: Report Form */}
+        <aside className="report-panel" aria-label="Report a road hazard">
+          <h2>Report a Hazard</h2>
+          <p className="report-panel-sub">Only submit when safely parked.</p>
 
           <form onSubmit={(e) => void handleSubmit(e)} noValidate>
             <div className="form-group">
               <label htmlFor="hazard-location" className="form-label">
-                Location / Intersection *
+                Location or intersection
               </label>
               <input
                 id="hazard-location"
@@ -473,96 +636,105 @@ export function HazardMapPage({
             </div>
 
             <div className="form-group">
-              <label htmlFor="hazard-category" className="form-label">
-                Hazard Category
-              </label>
-              <select
-                id="hazard-category"
-                className="form-select"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as HazardCategory)}
+              <span className="form-label" id="hazard-cat-label">
+                Category
+              </span>
+              <div
+                className="choice-grid"
+                role="radiogroup"
+                aria-labelledby="hazard-cat-label"
               >
                 {HAZARD_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
+                  <button
+                    key={cat}
+                    type="button"
+                    role="radio"
+                    aria-checked={category === cat}
+                    className={`choice-tile ${category === cat ? 'active' : ''}`}
+                    onClick={() => setCategory(cat)}
+                  >
+                    <HazardIcon category={cat} size={15} />
+                    <span>{cat}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
             <div className="form-group">
-              <label htmlFor="hazard-severity" className="form-label">
+              <span className="form-label" id="hazard-sev-label">
                 Severity
-              </label>
-              <select
-                id="hazard-severity"
-                className="form-select"
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value as HazardSeverity)}
+              </span>
+              <div
+                className="segmented-3"
+                role="radiogroup"
+                aria-labelledby="hazard-sev-label"
               >
-                <option value="Low">Low</option>
-                <option value="Moderate">Moderate</option>
-                <option value="High">High</option>
-              </select>
+                {(['Low', 'Moderate', 'High'] as HazardSeverity[]).map((sev) => {
+                  const tone =
+                    sev === 'High' ? 'sev-high' : sev === 'Moderate' ? 'sev-mod' : 'sev-low';
+                  return (
+                    <button
+                      key={sev}
+                      type="button"
+                      role="radio"
+                      aria-checked={severity === sev}
+                      className={`seg-btn ${severity === sev ? `active ${tone}` : ''}`}
+                      onClick={() => setSeverity(sev)}
+                    >
+                      {sev}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="form-group">
-              <label htmlFor="hazard-note" className="form-label">
-                Short Note (Optional)
-              </label>
+              <div className="form-label-row">
+                <label htmlFor="hazard-note" className="form-label">
+                  Short note (optional)
+                </label>
+                <span className="char-count">
+                  {note.length}/{NOTE_MAX}
+                </span>
+              </div>
               <textarea
                 id="hazard-note"
                 className="form-textarea"
+                maxLength={NOTE_MAX}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Describe lane, visibility, or what drivers should watch for..."
+                placeholder="Lane, visibility, or what drivers should watch for..."
               />
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: '0.5rem',
-                marginBottom: '1rem',
-              }}
-            >
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ minHeight: '36px', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
-                onClick={handleUseMyLocation}
-                disabled={isLocating}
-              >
-                <LocateFixed size={15} aria-hidden="true" />
-                {isLocating ? 'Locating...' : 'Use my location'}
-              </button>
-
-              {draftCoords && (
+            <div className="pin-status-row">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                <MapPin size={14} aria-hidden="true" />
+                {draftCoords
+                  ? `${draftCoords.lat.toFixed(4)}, ${draftCoords.lng.toFixed(4)}`
+                  : 'Default map center'}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 <button
                   type="button"
-                  onClick={() => setDraftCoords(null)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: '0.25rem',
-                    color: 'var(--brand-primary)',
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                    fontSize: '0.85rem',
-                  }}
+                  className="btn btn-secondary btn-xs"
+                  onClick={handleUseMyLocation}
+                  disabled={isLocating}
                 >
-                  Clear pin
+                  <LocateFixed size={13} aria-hidden="true" />
+                  {isLocating ? 'Locating...' : 'Use location'}
                 </button>
-              )}
+                {draftCoords && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => setDraftCoords(null)}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
-
-            <p style={{ margin: '0 0 1rem', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              {draftCoords
-                ? `Pin set at ${draftCoords.lat.toFixed(4)}, ${draftCoords.lng.toFixed(4)}.`
-                : 'Tip: Click the map or use your location when parked (defaults to map center).'}
-            </p>
 
             <button
               type="submit"
@@ -570,10 +742,10 @@ export function HazardMapPage({
               style={{ width: '100%' }}
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Submitting...' : 'Submit Hazard Report'}
+              {isSubmitting ? 'Submitting...' : 'Submit Report'}
             </button>
           </form>
-        </div>
+        </aside>
       </div>
     </div>
   );

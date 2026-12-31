@@ -7,43 +7,24 @@ interface FooterProps {
 export function Footer({ onNavigate }: FooterProps) {
   return (
     <footer className="footer">
-      <div
-        className="container"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          gap: '1.5rem',
-          alignItems: 'center',
-        }}
-      >
+      <div className="container footer-inner">
         <div>
-          <strong style={{ color: 'var(--text-primary)' }}>RoadSense-AI</strong>
-          <p style={{ margin: '0.25rem 0 0' }}>
-            Pre-trip road hazard awareness prototype. Do not use while driving.
+          <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-display)' }}>
+            RoadSense-AI
+          </strong>
+          <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
+            Pre-trip road hazard awareness prototype. Never interact while driving.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="nav-link"
-            onClick={() => onNavigate('safety')}
-          >
-            Safety &amp; Limitations
+        <div className="footer-links">
+          <button type="button" className="nav-link" onClick={() => onNavigate('safety')}>
+            Safety &amp; Limits
           </button>
-          <button
-            type="button"
-            className="nav-link"
-            onClick={() => onNavigate('about')}
-          >
-            Contact
+          <button type="button" className="nav-link" onClick={() => onNavigate('about')}>
+            About &amp; Contact
           </button>
-          <button
-            type="button"
-            className="nav-link"
-            onClick={() => onNavigate('privacy')}
-          >
-            Privacy &amp; Terms
+          <button type="button" className="nav-link" onClick={() => onNavigate('privacy')}>
+            Legal &amp; Privacy
           </button>
         </div>
       </div>

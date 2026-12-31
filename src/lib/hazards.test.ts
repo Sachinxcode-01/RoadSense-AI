@@ -3,8 +3,10 @@ import { DEMO_HAZARDS, HazardReport } from '../data/demoHazards';
 import {
   filterAndSortHazards,
   formatRelativeTime,
+  hazardsToCsv,
   parseStoredConfirmedIds,
   parseStoredHazards,
+  summarizeHazards,
   toggleConfirmation,
   validateContactForm,
 } from './hazards';
@@ -17,6 +19,14 @@ describe('filterAndSortHazards', () => {
 
     const empty = filterAndSortHazards(DEMO_HAZARDS, 'Pothole', 'Low', 'newest');
     expect(empty).toEqual([]);
+  });
+
+  it('filters by search query across location, category, and note', () => {
+    expect(filterAndSortHazards(DEMO_HAZARDS, 'All', 'All', 'newest', 'underpass')).toHaveLength(1);
+    expect(filterAndSortHazards(DEMO_HAZARDS, 'All', 'All', 'newest', 'streetlights')[0].id).toBe(
+      'demo-4'
+    );
+    expect(filterAndSortHazards(DEMO_HAZARDS, 'All', 'All', 'newest', 'nonexistent')).toEqual([]);
   });
 
   it('sorts by confirmations and severity', () => {
@@ -115,5 +125,29 @@ describe('validateContactForm', () => {
     expect(
       validateContactForm({ name: 'Ada', email: 'ada@example.com', message: 'Hello!' })
     ).toEqual({});
+  });
+});
+
+describe('summarizeHazards and hazardsToCsv', () => {
+  it('computes accurate counts and escapes CSV formulas and quotes', () => {
+    const summary = summarizeHazards(DEMO_HAZARDS);
+    expect(summary).toEqual({
+      total: 4,
+      highCount: 1,
+      moderateCount: 2,
+      lowCount: 1,
+      totalConfirmations: 10,
+      topCategory: 'Pothole',
+    });
+
+    const csv = hazardsToCsv([
+      {
+        ...DEMO_HAZARDS[0],
+        location: '=HYPERLINK("bad")',
+        note: 'Lane "right" closed',
+      },
+    ]);
+    expect(csv).toContain('"\'=HYPERLINK(""bad"")"');
+    expect(csv).toContain('"Lane ""right"" closed"');
   });
 });

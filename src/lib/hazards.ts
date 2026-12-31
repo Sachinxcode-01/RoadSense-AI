@@ -97,13 +97,20 @@ export function filterAndSortHazards(
   hazards: HazardReport[],
   categoryFilter: 'All' | HazardCategory,
   severityFilter: 'All' | HazardSeverity,
-  sortBy: SortOption
+  sortBy: SortOption,
+  searchQuery: string = ''
 ): HazardReport[] {
-  const filtered = hazards.filter(
-    (h) =>
-      (categoryFilter === 'All' || h.category === categoryFilter) &&
-      (severityFilter === 'All' || h.severity === severityFilter)
-  );
+  const query = searchQuery.trim().toLowerCase();
+  const filtered = hazards.filter((h) => {
+    const matchesCategory = categoryFilter === 'All' || h.category === categoryFilter;
+    const matchesSeverity = severityFilter === 'All' || h.severity === severityFilter;
+    const matchesSearch =
+      !query ||
+      h.location.toLowerCase().includes(query) ||
+      h.category.toLowerCase().includes(query) ||
+      h.note.toLowerCase().includes(query);
+    return matchesCategory && matchesSeverity && matchesSearch;
+  });
 
   return filtered.sort((a, b) => {
     if (sortBy === 'confirmations') return b.confirmations - a.confirmations;
@@ -113,6 +120,88 @@ export function filterAndSortHazards(
     if (Number.isNaN(timeA) || Number.isNaN(timeB)) return 0;
     return timeB - timeA;
   });
+}
+
+export interface HazardSummary {
+  total: number;
+  highCount: number;
+  moderateCount: number;
+  lowCount: number;
+  totalConfirmations: number;
+  topCategory: HazardCategory | null;
+}
+
+export function summarizeHazards(hazards: HazardReport[]): HazardSummary {
+  let highCount = 0;
+  let moderateCount = 0;
+  let lowCount = 0;
+  let totalConfirmations = 0;
+  const counts = new Map<HazardCategory, number>();
+
+  for (const h of hazards) {
+    if (h.severity === 'High') highCount += 1;
+    else if (h.severity === 'Moderate') moderateCount += 1;
+    else lowCount += 1;
+    totalConfirmations += h.confirmations;
+    counts.set(h.category, (counts.get(h.category) ?? 0) + 1);
+  }
+
+  let topCategory: HazardCategory | null = null;
+  let maxCount = 0;
+  for (const [cat, count] of counts) {
+    if (count > maxCount) {
+      maxCount = count;
+      topCategory = cat;
+    }
+  }
+
+  return {
+    total: hazards.length,
+    highCount,
+    moderateCount,
+    lowCount,
+    totalConfirmations,
+    topCategory,
+  };
+}
+
+function csvCell(value: string | number): string {
+  const str = String(value);
+  // Neutralize spreadsheet formula prefixes on user-submitted strings.
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function hazardsToCsv(hazards: HazardReport[]): string {
+  const header = [
+    'ID',
+    'Location',
+    'Category',
+    'Severity',
+    'Confirmations',
+    'Latitude',
+    'Longitude',
+    'Reported At',
+    'Note',
+    'Source',
+  ].join(',');
+
+  const rows = hazards.map((h) =>
+    [
+      csvCell(h.id),
+      csvCell(h.location),
+      csvCell(h.category),
+      csvCell(h.severity),
+      h.confirmations,
+      h.coords.lat,
+      h.coords.lng,
+      csvCell(h.reportedAt),
+      csvCell(h.note),
+      csvCell(h.isDemo ? 'Demo' : 'User'),
+    ].join(',')
+  );
+
+  return [header, ...rows].join('\r\n');
 }
 
 export function toggleConfirmation(
@@ -162,9 +251,9 @@ export function getSeverityBadgeClass(severity: HazardSeverity): string {
 }
 
 export function getSeverityColor(severity: HazardSeverity): string {
-  if (severity === 'High') return '#B91C1C';
-  if (severity === 'Moderate') return '#D97706';
-  return '#0F4C81';
+  if (severity === 'High') return '#B42318';
+  if (severity === 'Moderate') return '#B54708';
+  return '#175CD3';
 }
 
 export function validateContactForm(input: {
