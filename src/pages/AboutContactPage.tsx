@@ -1,5 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { isApiConfigured, sendContactFeedback } from '../lib/api';
+import { validateContactForm } from '../lib/hazards';
 
 interface ContactErrors {
   name?: string;
@@ -12,6 +14,7 @@ export function AboutContactPage() {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<ContactErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -25,16 +28,9 @@ export function AboutContactPage() {
     });
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const nextErrors: ContactErrors = {};
-    if (!name.trim()) nextErrors.name = 'Please enter your name.';
-    if (!email.trim()) {
-      nextErrors.email = 'Please enter your email address.';
-    } else if (!email.includes('@')) {
-      nextErrors.email = 'Please enter a valid email address.';
-    }
-    if (!message.trim()) nextErrors.message = 'Please enter a message.';
+    const nextErrors = validateContactForm({ name, email, message });
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -46,13 +42,37 @@ export function AboutContactPage() {
     }
 
     setErrors({});
-    setStatus({
-      type: 'success',
-      text: 'Feedback validated! Note: Email delivery is not yet connected in this prototype.',
-    });
-    setName('');
-    setEmail('');
-    setMessage('');
+    setIsSubmitting(true);
+    setStatus(null);
+
+    try {
+      if (isApiConfigured) {
+        await sendContactFeedback({
+          name: name.trim(),
+          email: email.trim(),
+          message: message.trim(),
+        });
+        setStatus({
+          type: 'success',
+          text: 'Feedback received by the backend API. Thank you!',
+        });
+      } else {
+        setStatus({
+          type: 'success',
+          text: 'Feedback validated! Configure VITE_API_URL to send messages to the backend.',
+        });
+      }
+      setName('');
+      setEmail('');
+      setMessage('');
+    } catch {
+      setStatus({
+        type: 'error',
+        text: 'Could not reach the feedback endpoint. Please try again later.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -61,13 +81,17 @@ export function AboutContactPage() {
         <div>
           <h1 style={{ margin: '0 0 0.75rem' }}>About RoadSense-AI</h1>
           <p style={{ color: 'var(--text-secondary)' }}>
-            [PLACEHOLDER: Add your team, project origin, or organization details here.]
+            RoadSense-AI is an open-source road hazard reporting and pre-trip safety map.
+            It combines an accessible React + Leaflet frontend with an optional FastAPI
+            backend so communities can track potholes, flooding, obstructions, and poor
+            lighting before getting on the road.
           </p>
           <div className="card" style={{ marginTop: '1.5rem', background: 'var(--bg-muted)' }}>
             <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Project Status</h2>
             <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Currently in v1 prototype stage with demo hazard data and local session
-              reporting.
+              Active prototype with an interactive OpenStreetMap/Leaflet map, local
+              browser persistence by default, and an optional FastAPI API ready for
+              shared storage.
             </p>
           </div>
         </div>
@@ -91,7 +115,7 @@ export function AboutContactPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} noValidate>
+          <form onSubmit={(e) => void handleSubmit(e)} noValidate>
             <div className="form-group">
               <label htmlFor="contact-name" className="form-label">
                 Name
@@ -166,8 +190,13 @@ export function AboutContactPage() {
               )}
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Send Feedback
+            <button
+              type="submit"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Sending...' : 'Send Feedback'}
             </button>
           </form>
         </div>

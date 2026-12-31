@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { DEMO_HAZARDS, HazardReport } from '../data/demoHazards';
+import {
+  filterAndSortHazards,
+  formatRelativeTime,
+  parseStoredConfirmedIds,
+  parseStoredHazards,
+  toggleConfirmation,
+  validateContactForm,
+} from './hazards';
+
+describe('filterAndSortHazards', () => {
+  it('filters by category and severity together', () => {
+    const result = filterAndSortHazards(DEMO_HAZARDS, 'Pothole', 'High', 'newest');
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe('demo-1');
+
+    const empty = filterAndSortHazards(DEMO_HAZARDS, 'Pothole', 'Low', 'newest');
+    expect(empty).toEqual([]);
+  });
+
+  it('sorts by confirmations and severity', () => {
+    const byConfirmations = filterAndSortHazards(DEMO_HAZARDS, 'All', 'All', 'confirmations');
+    expect(byConfirmations.map((h) => h.confirmations)).toEqual([4, 3, 2, 1]);
+
+    const bySeverity = filterAndSortHazards(DEMO_HAZARDS, 'All', 'All', 'severity');
+    expect(bySeverity[0].severity).toBe('High');
+    expect(bySeverity[bySeverity.length - 1].severity).toBe('Low');
+  });
+
+  it('sorts newest ISO timestamps first', () => {
+    const older: HazardReport = {
+      ...DEMO_HAZARDS[0],
+      id: 'older',
+      reportedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const newer: HazardReport = {
+      ...DEMO_HAZARDS[0],
+      id: 'newer',
+      reportedAt: '2026-12-01T00:00:00.000Z',
+    };
+    expect(filterAndSortHazards([older, newer], 'All', 'All', 'newest').map((h) => h.id)).toEqual([
+      'newer',
+      'older',
+    ]);
+  });
+});
+
+describe('toggleConfirmation', () => {
+  it('increments once and decrements on second toggle without going below zero', () => {
+    const first = toggleConfirmation(DEMO_HAZARDS, [], 'demo-4');
+    expect(first.confirmed).toBe(true);
+    expect(first.confirmedIds).toEqual(['demo-4']);
+    expect(first.hazards.find((h) => h.id === 'demo-4')?.confirmations).toBe(2);
+
+    const second = toggleConfirmation(first.hazards, first.confirmedIds, 'demo-4');
+    expect(second.confirmed).toBe(false);
+    expect(second.confirmedIds).toEqual([]);
+    expect(second.hazards.find((h) => h.id === 'demo-4')?.confirmations).toBe(1);
+
+    const zeroClamped = toggleConfirmation(
+      [{ ...DEMO_HAZARDS[0], id: 'z', confirmations: 0 }],
+      ['z'],
+      'z'
+    );
+    expect(zeroClamped.hazards[0].confirmations).toBe(0);
+  });
+});
+
+describe('localStorage parsing', () => {
+  it('falls back safely on corrupted or legacy {x, y} hazard data', () => {
+    expect(parseStoredHazards(null, DEMO_HAZARDS)).toBe(DEMO_HAZARDS);
+    expect(parseStoredHazards('{bad json', DEMO_HAZARDS)).toBe(DEMO_HAZARDS);
+    const legacy = JSON.stringify([
+      {
+        id: 'old-1',
+        location: 'Main St',
+        category: 'Pothole',
+        severity: 'High',
+        note: 'Legacy coords',
+        reportedAt: '25 mins ago',
+        confirmations: 1,
+        isDemo: true,
+        coords: { x: 25, y: 40 },
+      },
+    ]);
+    expect(parseStoredHazards(legacy, DEMO_HAZARDS)).toBe(DEMO_HAZARDS);
+  });
+
+  it('keeps valid hazard reports and confirmed IDs', () => {
+    const raw = JSON.stringify([DEMO_HAZARDS[0], { id: 123 }]);
+    expect(parseStoredHazards(raw, DEMO_HAZARDS)).toEqual([DEMO_HAZARDS[0]]);
+    expect(parseStoredConfirmedIds('["a", 42, "b"]')).toEqual(['a', 'b']);
+    expect(parseStoredConfirmedIds('not-json')).toEqual([]);
+  });
+});
+
+describe('formatRelativeTime', () => {
+  it('formats ISO timestamps relative to now', () => {
+    const now = Date.parse('2026-12-31T10:00:00.000Z');
+    expect(formatRelativeTime('2026-12-31T09:59:45.000Z', now)).toBe('Just now');
+    expect(formatRelativeTime('2026-12-31T09:35:00.000Z', now)).toBe('25 mins ago');
+    expect(formatRelativeTime('2026-12-31T08:00:00.000Z', now)).toBe('2 hours ago');
+    expect(formatRelativeTime('2026-12-29T10:00:00.000Z', now)).toBe('2 days ago');
+  });
+});
+
+describe('validateContactForm', () => {
+  it('reports missing fields and invalid email', () => {
+    expect(validateContactForm({ name: ' ', email: 'bad', message: '' })).toEqual({
+      name: 'Please enter your name.',
+      email: 'Please enter a valid email address.',
+      message: 'Please enter a message.',
+    });
+    expect(
+      validateContactForm({ name: 'Ada', email: 'ada@example.com', message: 'Hello!' })
+    ).toEqual({});
+  });
+});

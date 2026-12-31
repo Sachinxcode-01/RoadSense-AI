@@ -1,16 +1,33 @@
 import { useEffect, useState } from 'react';
 import { Footer } from './components/Footer';
 import { Navbar, PageId } from './components/Navbar';
-import { DEMO_HAZARDS, HazardReport } from './data/demoHazards';
+import {
+  DEMO_HAZARDS,
+  HazardCategory,
+  HazardReport,
+  HazardSeverity,
+  LatLng,
+} from './data/demoHazards';
+import {
+  createHazard,
+  deleteHazard,
+  fetchHazards,
+  isApiConfigured,
+  setHazardConfirmation,
+} from './lib/api';
+import {
+  CONFIRMED_STORAGE_KEY,
+  HAZARDS_STORAGE_KEY,
+  parseStoredConfirmedIds,
+  parseStoredHazards,
+  toggleConfirmation,
+} from './lib/hazards';
 import { AboutContactPage } from './pages/AboutContactPage';
 import { HazardMapPage } from './pages/HazardMapPage';
 import { HomePage } from './pages/HomePage';
 import { HowItWorksPage } from './pages/HowItWorksPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { SafetyPage } from './pages/SafetyPage';
-
-const HAZARDS_STORAGE_KEY = 'roadsense.hazards.v1';
-const CONFIRMED_STORAGE_KEY = 'roadsense.confirmedIds.v1';
 
 const VALID_PAGES: readonly PageId[] = [
   'home',
@@ -21,55 +38,25 @@ const VALID_PAGES: readonly PageId[] = [
   'privacy',
 ];
 
-const VALID_CATEGORIES = new Set(['Pothole', 'Flooding', 'Obstruction', 'Poor Lighting']);
-const VALID_SEVERITIES = new Set(['Low', 'Moderate', 'High']);
-
 function parsePageHash(hash: string): PageId | null {
   const raw = hash.replace(/^#/, '');
   if (!raw) return 'home';
   return VALID_PAGES.includes(raw as PageId) ? (raw as PageId) : null;
 }
 
-function loadHazards(): HazardReport[] {
+function readStorage(key: string): string | null {
   try {
-    const raw = window.localStorage.getItem(HAZARDS_STORAGE_KEY);
-    if (!raw) return DEMO_HAZARDS;
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEMO_HAZARDS;
-    const valid = parsed.filter((item): item is HazardReport => {
-      if (typeof item !== 'object' || item === null) return false;
-      const h = item as HazardReport;
-      return (
-        typeof h.id === 'string' &&
-        typeof h.location === 'string' &&
-        VALID_CATEGORIES.has(h.category) &&
-        VALID_SEVERITIES.has(h.severity) &&
-        typeof h.note === 'string' &&
-        typeof h.reportedAt === 'string' &&
-        typeof h.confirmations === 'number' &&
-        Number.isFinite(h.confirmations) &&
-        h.confirmations >= 0 &&
-        typeof h.isDemo === 'boolean' &&
-        typeof h.coords?.x === 'number' &&
-        typeof h.coords?.y === 'number'
-      );
-    });
-    return valid.length > 0 ? valid : DEMO_HAZARDS;
+    return window.localStorage.getItem(key);
   } catch {
-    return DEMO_HAZARDS;
+    return null;
   }
 }
 
-function loadConfirmedIds(): string[] {
+function writeStorage(key: string, value: string): void {
   try {
-    const raw = window.localStorage.getItem(CONFIRMED_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((id): id is string => typeof id === 'string')
-      : [];
+    window.localStorage.setItem(key, value);
   } catch {
-    return [];
+    // Ignore storage quota or privacy-mode errors.
   }
 }
 
@@ -77,8 +64,16 @@ export function App() {
   const [currentPage, setCurrentPage] = useState<PageId>(
     () => parsePageHash(window.location.hash) ?? 'home'
   );
-  const [hazards, setHazards] = useState<HazardReport[]>(loadHazards);
-  const [confirmedIds, setConfirmedIds] = useState<string[]>(loadConfirmedIds);
+  const [hazards, setHazards] = useState<HazardReport[]>(() =>
+    isApiConfigured
+      ? []
+      : parseStoredHazards(readStorage(HAZARDS_STORAGE_KEY), DEMO_HAZARDS)
+  );
+  const [confirmedIds, setConfirmedIds] = useState<string[]>(() =>
+    parseStoredConfirmedIds(readStorage(CONFIRMED_STORAGE_KEY))
+  );
+  const [isLoading, setIsLoading] = useState(isApiConfigured);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -93,22 +88,38 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(HAZARDS_STORAGE_KEY, JSON.stringify(hazards));
-    } catch {
-      // Ignore storage quota or privacy-mode errors.
+    if (!isApiConfigured) return;
+    let active = true;
+    setIsLoading(true);
+    fetchHazards()
+      .then((data) => {
+        if (!active) return;
+        setHazards(data);
+        setApiError(null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setHazards(DEMO_HAZARDS);
+        setApiError(
+          'Could not reach the configured backend API. Showing demo data instead.'
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isApiConfigured) {
+      writeStorage(HAZARDS_STORAGE_KEY, JSON.stringify(hazards));
     }
   }, [hazards]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        CONFIRMED_STORAGE_KEY,
-        JSON.stringify(confirmedIds)
-      );
-    } catch {
-      // Ignore storage quota or privacy-mode errors.
-    }
+    writeStorage(CONFIRMED_STORAGE_KEY, JSON.stringify(confirmedIds));
   }, [confirmedIds]);
 
   const handleNavigate = (page: PageId) => {
@@ -119,32 +130,68 @@ export function App() {
     }
   };
 
-  const handleAddHazard = (newHazard: HazardReport) => {
+  const handleAddHazard = async (input: {
+    location: string;
+    category: HazardCategory;
+    severity: HazardSeverity;
+    note: string;
+    coords: LatLng;
+  }): Promise<HazardReport> => {
+    if (isApiConfigured && !apiError) {
+      const created = await createHazard(input);
+      setHazards((prev) => [created, ...prev]);
+      setConfirmedIds((prev) =>
+        prev.includes(created.id) ? prev : [...prev, created.id]
+      );
+      return created;
+    }
+
+    const newHazard: HazardReport = {
+      id: `session-${Date.now()}`,
+      location: input.location,
+      category: input.category,
+      severity: input.severity,
+      note: input.note,
+      reportedAt: new Date().toISOString(),
+      confirmations: 1,
+      isDemo: false,
+      coords: input.coords,
+    };
     setHazards((prev) => [newHazard, ...prev]);
     setConfirmedIds((prev) =>
       prev.includes(newHazard.id) ? prev : [...prev, newHazard.id]
     );
+    return newHazard;
   };
 
-  const handleConfirmHazard = (id: string) => {
-    const alreadyConfirmed = confirmedIds.includes(id);
-    setConfirmedIds((prev) =>
-      alreadyConfirmed ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-    setHazards((prev) =>
-      prev.map((h) =>
-        h.id === id
-          ? {
-              ...h,
-              confirmations: Math.max(
-                0,
-                h.confirmations + (alreadyConfirmed ? -1 : 1)
-              ),
-            }
-          : h
-      )
-    );
+  const handleConfirmHazard = async (id: string): Promise<void> => {
+    if (isApiConfigured && !apiError) {
+      const alreadyConfirmed = confirmedIds.includes(id);
+      const updated = await setHazardConfirmation(
+        id,
+        alreadyConfirmed ? 'unconfirm' : 'confirm'
+      );
+      setHazards((prev) => prev.map((h) => (h.id === id ? updated : h)));
+      setConfirmedIds((prev) =>
+        alreadyConfirmed ? prev.filter((item) => item !== id) : [...prev, id]
+      );
+      return;
+    }
+
+    const next = toggleConfirmation(hazards, confirmedIds, id);
+    setHazards(next.hazards);
+    setConfirmedIds(next.confirmedIds);
   };
+
+  const handleDeleteHazard = async (id: string): Promise<void> => {
+    if (isApiConfigured && !apiError) {
+      await deleteHazard(id);
+    }
+    setHazards((prev) => prev.filter((h) => h.id !== id));
+    setConfirmedIds((prev) => prev.filter((item) => item !== id));
+  };
+
+  const liveBackendActive = isApiConfigured && !apiError;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -153,8 +200,17 @@ export function App() {
       </a>
 
       <div className="demo-banner">
-        <strong>Demo Mode:</strong> Sample road hazard data is displayed. Do not use
-        while driving.
+        {liveBackendActive ? (
+          <>
+            <strong>Connected Mode:</strong> Hazard reports sync with the configured
+            backend API. Do not use while driving.
+          </>
+        ) : (
+          <>
+            <strong>Demo Mode:</strong> Sample road hazard data is displayed locally.
+            Do not use while driving.
+          </>
+        )}
       </div>
 
       <Navbar currentPage={currentPage} onNavigate={handleNavigate} />
@@ -165,8 +221,12 @@ export function App() {
           <HazardMapPage
             hazards={hazards}
             confirmedIds={confirmedIds}
+            isLoading={isLoading}
+            apiMode={liveBackendActive}
+            apiError={apiError}
             onAddHazard={handleAddHazard}
             onConfirmHazard={handleConfirmHazard}
+            onDeleteHazard={handleDeleteHazard}
           />
         )}
         {currentPage === 'how-it-works' && (

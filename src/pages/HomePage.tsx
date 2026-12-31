@@ -118,9 +118,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
         <div className="alert-box alert-info">
           <CheckCircle2 size={20} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
           <div>
-            <strong>Prototype Notice:</strong> This version uses clearly labeled demo data
-            for map pins. Submitted reports are stored in your current browser session until
-            a live backend is connected.
+            <strong>Prototype Notice:</strong> This build uses clearly labeled demo data
+            on an interactive OpenStreetMap map. By default, submitted reports are stored
+            locally in your browser; connect the optional FastAPI backend via{' '}
+            <code>VITE_API_URL</code> for shared storage.
           </div>
         </div>
       </section>

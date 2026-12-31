@@ -128,12 +128,21 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.leaflet-map-container {
+  height: 360px;
+  width: 100%;
+  z-index: 1;
+}
+
+.roadsense-pin-wrapper {
+  background: transparent;
+  border: none;
+}
+
 .map-hint {
   position: absolute;
   bottom: 0.75rem;
   left: 0.75rem;
-  right: 0.75rem;
-  width: fit-content;
   max-width: calc(100% - 1.5rem);
   background: rgba(255, 255, 255, 0.94);
   padding: 0.35rem 0.65rem;
@@ -141,6 +150,8 @@ a:hover {
   font-size: 0.78rem;
   color: var(--text-secondary);
   pointer-events: none;
+  z-index: 400;
+  box-shadow: var(--shadow-sm);
 }
 
 .hazard-list {

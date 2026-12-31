@@ -44,19 +44,19 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
 
       <div className="card" style={{ backgroundColor: 'var(--bg-muted)' }}>
         <h2 style={{ fontSize: '1.25rem', margin: '0 0 0.5rem' }}>
-          Planned Enhancements (Not Yet Active)
+          Planned Enhancements
         </h2>
         <p style={{ color: 'var(--text-secondary)', margin: '0 0 1rem' }}>
-          [PLACEHOLDER: AI photo hazard classification, live traffic/weather overlays, and
-          multi-route hazard comparisons are planned for future versions and are not yet
-          connected.]
+          Photo-based hazard detection (YOLO/OpenCV), PostGIS spatial queries, live
+          weather overlays, and multi-route hazard comparisons are planned next steps
+          and are not yet active in this build.
         </p>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => onNavigate('map')}
         >
-          Try the Demo Hazard Map
+          Open the Hazard Map
         </button>
       </div>
     </div>
